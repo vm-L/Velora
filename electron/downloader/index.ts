@@ -11,9 +11,15 @@ import {
 import {
   computeOptimalChunkSize,
   computeOptimalConcurrency,
+  resolveConcurrencyProfile,
   fetchWithRedirectGuard,
   getHeadersForUrl
 } from './httpClient'
+import {
+  AdaptiveConcurrencyController,
+  CdnNodePool,
+  DynamicRangeScheduler
+} from './rangeScheduler'
 import {
   formatTransientErrorMessage,
   getTransientRetryDelay,
@@ -34,6 +40,10 @@ export type {
 export {
   computeOptimalChunkSize,
   computeOptimalConcurrency,
+  resolveConcurrencyProfile,
+  CdnNodePool,
+  DynamicRangeScheduler,
+  AdaptiveConcurrencyController,
   fetchWithRedirectGuard,
   getHeadersForUrl,
   isTransientNetworkError,
@@ -252,6 +262,8 @@ class Downloader {
             }
           }
           cmd.url = nextUrl
+          cmd.candidateUrls =
+            link?.candidateUrls && link.candidateUrls.length > 0 ? [...link.candidateUrls] : [nextUrl]
           if (link?.headers) {
             cmd.headers = { ...(cmd.headers || {}), ...link.headers }
           }
@@ -265,6 +277,8 @@ class Downloader {
         const nextUrl = link?.url || res.urls?.[ctx.fid]
         if (nextUrl) {
           cmd.url = nextUrl
+          cmd.candidateUrls =
+            link?.candidateUrls && link.candidateUrls.length > 0 ? [...link.candidateUrls] : [nextUrl]
           if (link?.headers) {
             cmd.headers = { ...(cmd.headers || {}), ...link.headers }
           }
@@ -317,6 +331,13 @@ class Downloader {
         const queueExpired = Boolean(cmd.enqueuedAt && Date.now() - cmd.enqueuedAt > 25 * 60 * 1000)
         if (queueExpired || !hasCachedHeaders) {
           await this.refreshCommandPanLink(cmd, false)
+        }
+      }
+
+      if (!cmd.candidateUrls || cmd.candidateUrls.length <= 1) {
+        const cachedCandidates = panService.getCachedCandidateUrls(cmd.url)
+        if (cachedCandidates && cachedCandidates.length > 0) {
+          cmd.candidateUrls = cachedCandidates
         }
       }
 

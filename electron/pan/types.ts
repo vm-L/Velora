@@ -89,6 +89,7 @@ export interface PanShareDownloadItem {
 export interface PanDownloadItemLink {
   fid: string;
   url: string;
+  candidateUrls?: string[];
   size?: number;
   filename?: string;
   headers: Record<string, string>;

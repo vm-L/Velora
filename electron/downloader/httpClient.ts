@@ -2,21 +2,24 @@ import http from 'http'
 import https from 'https'
 import zlib from 'zlib'
 import { panAccountManager } from '../pan/accountManager'
+import { resolveConcurrencyProfile, type ConcurrencyProfile } from './rangeScheduler'
+
+export { resolveConcurrencyProfile, type ConcurrencyProfile }
 
 // 对齐 YunX-Desktop HttpClients.kt：纯 HTTP/1.1 连接池，解除 Chromium 单域名 6 Socket 上限与 HTTP/2 单连接限速合并
 export const downloadHttpAgent = new http.Agent({
   keepAlive: true,
   keepAliveMsecs: 15000,
-  maxSockets: 64,
-  maxFreeSockets: 16,
+  maxSockets: 128,
+  maxFreeSockets: 64,
   scheduling: 'lifo'
 })
 
 export const downloadHttpsAgent = new https.Agent({
   keepAlive: true,
   keepAliveMsecs: 15000,
-  maxSockets: 64,
-  maxFreeSockets: 16,
+  maxSockets: 128,
+  maxFreeSockets: 64,
   scheduling: 'lifo',
   ALPNProtocols: ['http/1.1']
 })
@@ -25,37 +28,14 @@ export function computeOptimalChunkSize(totalBytes: number, concurrency = 16): n
   if (totalBytes <= 0) return 2 * 1024 * 1024
   const minChunk = 512 * 1024 // 512KB
   const idealByConcurrency = Math.floor(totalBytes / Math.max(concurrency * 4, 32))
-  const minForMaxChunks = Math.ceil(totalBytes / 512)
+  const minForMaxChunks = Math.ceil(totalBytes / 1024)
   const rawSize = Math.max(minChunk, minForMaxChunks, Math.min(idealByConcurrency, 2 * 1024 * 1024))
   const step = 256 * 1024
   return Math.ceil(rawSize / step) * step
 }
 
-export function computeOptimalConcurrency(urlStr: string, referer?: string): number {
-  const lowerUrl = (urlStr || '').toLowerCase()
-  const lowerRef = (referer || '').toLowerCase()
-  if (
-    lowerRef.includes('quark') ||
-    lowerUrl.includes('quark') ||
-    lowerUrl.includes('clouddrive') ||
-    lowerUrl.includes('file.alyp') ||
-    lowerUrl.includes('alyp.cn') ||
-    lowerRef.includes('uc.cn') ||
-    lowerUrl.includes('uc.cn')
-  ) {
-    return 32
-  }
-  if (lowerRef.includes('baidu') || lowerUrl.includes('baidu') || lowerUrl.includes('baidupcs')) {
-    return 24
-  }
-  if (
-    lowerRef.includes('xunlei') ||
-    lowerUrl.includes('xunlei') ||
-    lowerUrl.includes('sandai.net')
-  ) {
-    return 8
-  }
-  return 16
+export function computeOptimalConcurrency(urlStr: string, referer?: string, panType?: string): number {
+  return resolveConcurrencyProfile(urlStr, referer, panType).initial
 }
 
 export const LANZOU_HOST_RE = /^([a-z0-9-]+\.)*(lanzou[a-z]?\.com|woozooo\.com|baidupan\.com)$/i
@@ -222,7 +202,7 @@ export function createNodeFetchResponse(
 
   const chunkQueue: Buffer[] = []
   let queuedBytes = 0
-  const HIGH_WATER_BYTES = 512 * 1024
+  const HIGH_WATER_BYTES = 1024 * 1024
   let ended = false
   let cancelled = false
   let streamError: Error | null = null
@@ -525,6 +505,20 @@ export async function fetchWithRedirectGuard(
   let currentMethod = (fetchOptions?.method || 'GET').toUpperCase()
   let currentBody = fetchOptions?.body
   const signal = fetchOptions?.signal
+  let crossDomainRedirect = false
+  let strippedCredentials = false
+
+  const attachMeta = (response: any, redirectHops: number) => {
+    try {
+      ;(response as any).__veloraFetchMeta = {
+        finalUrl: currentUrl,
+        redirectHops,
+        crossDomainRedirect,
+        strippedCredentials
+      }
+    } catch {}
+    return response
+  }
 
   for (let hop = 0; hop <= maxHops; hop++) {
     const res = await executeNodeHttpHop(currentUrl, {
@@ -536,7 +530,7 @@ export async function fetchWithRedirectGuard(
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const loc = res.headers.get('location')
-      if (!loc) return res
+      if (!loc) return attachMeta(res, hop)
       try { await res.body?.cancel?.() } catch {}
       const resolved = new URL(loc, currentUrl)
       if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
@@ -544,8 +538,12 @@ export async function fetchWithRedirectGuard(
       }
       const prevHost = parseUrlHost(currentUrl)
       const nextHost = resolved.hostname.toLowerCase()
+      if (getRegistrableRoot(prevHost) !== getRegistrableRoot(nextHost)) {
+        crossDomainRedirect = true
+      }
       const trusted = isTrustedCrossDomainRedirect(prevHost, nextHost)
       if (!trusted) {
+        strippedCredentials = true
         currentHeaders = sanitizeOutboundHeaders(currentHeaders, true)
       }
       if ([301, 302, 303].includes(res.status) && currentMethod !== 'GET' && currentMethod !== 'HEAD') {
@@ -557,7 +555,7 @@ export async function fetchWithRedirectGuard(
       currentUrl = resolved.toString()
       continue
     }
-    return res
+    return attachMeta(res, hop)
   }
 
   throw new Error('下载直链重定向次数过多')

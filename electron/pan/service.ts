@@ -35,6 +35,7 @@ import { logger } from '../logger';
 export class PanService {
   private static instance: PanService;
   private resolvedUrlHeaders = new Map<string, { headers: Record<string, string>; expiresAt: number }>();
+  private resolvedCandidateUrls = new Map<string, { urls: string[]; expiresAt: number }>();
   private providers: PanProvider[] = [
     new QuarkProvider(),
     new UCProvider(),
@@ -55,18 +56,21 @@ export class PanService {
     return PanService.instance;
   }
 
+  private pruneExpiringMap<T extends { expiresAt: number }>(map: Map<string, T>, now: number): void {
+    if (map.size < 1000) return;
+    map.forEach((entry, key) => {
+      if (entry.expiresAt <= now) map.delete(key);
+    });
+    if (map.size >= 1000) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey !== undefined) map.delete(oldestKey);
+    }
+  }
+
   cacheResolvedHeaders(url: string, headers?: Record<string, string>): void {
     if (!url) return;
     const now = Date.now();
-    if (this.resolvedUrlHeaders.size >= 1000) {
-      this.resolvedUrlHeaders.forEach((entry, key) => {
-        if (entry.expiresAt <= now) this.resolvedUrlHeaders.delete(key);
-      });
-      if (this.resolvedUrlHeaders.size >= 1000) {
-        const oldestKey = this.resolvedUrlHeaders.keys().next().value;
-        if (oldestKey !== undefined) this.resolvedUrlHeaders.delete(oldestKey);
-      }
-    }
+    this.pruneExpiringMap(this.resolvedUrlHeaders, now);
     this.resolvedUrlHeaders.set(url, {
       headers: { ...(headers || {}) },
       expiresAt: now + 45 * 60 * 1000
@@ -82,6 +86,36 @@ export class PanService {
       return undefined;
     }
     return { ...entry.headers };
+  }
+
+  cacheResolvedCandidateUrls(primaryUrl: string, candidateUrls?: string[]): void {
+    if (!primaryUrl || !Array.isArray(candidateUrls) || candidateUrls.length === 0) return;
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of [primaryUrl, ...candidateUrls]) {
+      const u = typeof raw === 'string' ? raw.trim() : '';
+      if (!u || seen.has(u)) continue;
+      seen.add(u);
+      unique.push(u);
+    }
+    if (unique.length === 0) return;
+    const now = Date.now();
+    this.pruneExpiringMap(this.resolvedCandidateUrls, now);
+    this.resolvedCandidateUrls.set(primaryUrl, {
+      urls: unique,
+      expiresAt: now + 45 * 60 * 1000
+    });
+  }
+
+  getCachedCandidateUrls(primaryUrl: string): string[] | undefined {
+    if (!primaryUrl) return undefined;
+    const entry = this.resolvedCandidateUrls.get(primaryUrl);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+      this.resolvedCandidateUrls.delete(primaryUrl);
+      return undefined;
+    }
+    return [...entry.urls];
   }
 
   sanitizeHeadersForRenderer(headers?: Record<string, string>): Record<string, string> {
@@ -210,6 +244,24 @@ export class PanService {
     }
   }
 
+  private finalizeDownloadLinks(rawLinks: Record<string, PanDownloadItemLink>): Record<string, PanDownloadItemLink> {
+    const links: Record<string, PanDownloadItemLink> = {};
+    for (const [fid, link] of Object.entries(rawLinks)) {
+      this.cacheResolvedHeaders(link.url, link.headers);
+      this.cacheResolvedCandidateUrls(link.url, link.candidateUrls);
+      if (Array.isArray(link.candidateUrls)) {
+        for (const candUrl of link.candidateUrls) {
+          this.cacheResolvedHeaders(candUrl, link.headers);
+        }
+      }
+      links[fid] = {
+        ...link,
+        headers: this.sanitizeHeadersForRenderer(link.headers)
+      };
+    }
+    return links;
+  }
+
   async getDriveDownloadUrls(
     type: PanType,
     fids: string[]
@@ -252,14 +304,7 @@ export class PanService {
         return { success: false, error: '未能获取到有效下载直链，请检查登录状态或稍后重试' };
       }
 
-      const links: Record<string, PanDownloadItemLink> = {};
-      for (const [fid, link] of Object.entries(rawLinks)) {
-        this.cacheResolvedHeaders(link.url, link.headers);
-        links[fid] = {
-          ...link,
-          headers: this.sanitizeHeadersForRenderer(link.headers)
-        };
-      }
+      const links = this.finalizeDownloadLinks(rawLinks);
       return { success: true, urls, links };
     } catch (err: any) {
       return { success: false, error: err?.message || '获取直链失败' };
@@ -536,14 +581,7 @@ export class PanService {
         return { success: false, error: '未能获取到有效下载直链，请检查登录状态或分享链接有效性' };
       }
 
-      const links: Record<string, PanDownloadItemLink> = {};
-      for (const [fid, link] of Object.entries(rawLinks)) {
-        this.cacheResolvedHeaders(link.url, link.headers);
-        links[fid] = {
-          ...link,
-          headers: this.sanitizeHeadersForRenderer(link.headers)
-        };
-      }
+      const links = this.finalizeDownloadLinks(rawLinks);
       return { success: true, urls, links };
     } catch (err: any) {
       return { success: false, error: err?.message || '获取分享直链失败' };

@@ -14,6 +14,7 @@ export interface PanDownloadContext {
 export interface DownloadCommand {
   id: string
   url: string
+  candidateUrls?: string[]
   savePath: string
   startBytes: number
   downloadedSegments?: number

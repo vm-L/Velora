@@ -393,6 +393,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
               result[orig.fid] = {
                 fid: orig.fid,
                 url: located.url,
+                ...(located.candidateUrls ? { candidateUrls: located.candidateUrls } : {}),
                 size: orig.extra?.size || located.size,
                 filename: orig.extra?.name || located.filename,
                 headers: downloadHeaders
@@ -552,7 +553,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
 
     await mapConcurrent(fids, 4, async (fid) => {
       if (!fid) return;
-      let link: { url: string; size?: number; filename?: string } | null = null;
+      let link: { url: string; candidateUrls?: string[]; size?: number; filename?: string } | null = null;
       if (fid.startsWith('/')) {
         link = await this.locateDownloadByPath(fid, cookieHeader);
         if (!link) {
@@ -568,6 +569,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
         result[fid] = {
           fid,
           url: link.url,
+          ...(link.candidateUrls ? { candidateUrls: link.candidateUrls } : {}),
           size: link.size,
           filename: link.filename,
           headers: downloadHeaders
@@ -592,7 +594,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
   private async locateDownloadByPath(
     filePath: string,
     cookie: string
-  ): Promise<{ url: string; size?: number; filename?: string } | null> {
+  ): Promise<{ url: string; candidateUrls?: string[]; size?: number; filename?: string } | null> {
     try {
       const time = Math.floor(Date.now() / 1000);
       const url =
@@ -622,14 +624,50 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
       });
 
       if (json && json.errno === 0 && Array.isArray(json.urls) && json.urls.length > 0) {
-        const candidates = json.urls.filter((u: any) => u?.url);
-        const plainHttps = candidates.find((u: any) => Number(u?.encrypt ?? 1) === 0 && String(u.url).startsWith('https'));
-        const plainAny = candidates.find((u: any) => Number(u?.encrypt ?? 1) === 0);
-        const anyHttps = candidates.find((u: any) => String(u.url).startsWith('https'));
-        const chosen = plainHttps || plainAny || anyHttps || candidates[0];
-        if (chosen?.url) {
+        const tier0: string[] = [];
+        const tier1: string[] = [];
+        const tier2: string[] = [];
+        const tier3: string[] = [];
+        for (const u of json.urls) {
+          const rawUrl = typeof u?.url === 'string' ? u.url.trim() : '';
+          if (!rawUrl) continue;
+          const isPlain = Number(u?.encrypt ?? 1) === 0;
+          const isHttps = rawUrl.startsWith('https');
+          if (isPlain && isHttps) tier0.push(rawUrl);
+          else if (isPlain) tier1.push(rawUrl);
+          else if (isHttps) tier2.push(rawUrl);
+          else tier3.push(rawUrl);
+        }
+
+        const uniqueUrls: string[] = [];
+        const seenUrls = new Set<string>();
+        for (const u of [...tier0, ...tier1, ...tier2, ...tier3]) {
+          if (!seenUrls.has(u)) {
+            seenUrls.add(u);
+            uniqueUrls.push(u);
+          }
+        }
+
+        const primaryByHost: string[] = [];
+        const extraSameHost: string[] = [];
+        const seenHosts = new Set<string>();
+        for (const u of uniqueUrls) {
+          let host = '';
+          try {
+            host = new URL(u).hostname.toLowerCase();
+          } catch {}
+          if (host && !seenHosts.has(host)) {
+            seenHosts.add(host);
+            primaryByHost.push(u);
+          } else {
+            extraSameHost.push(u);
+          }
+        }
+        const ordered = [...primaryByHost, ...extraSameHost].slice(0, 8);
+        if (ordered.length > 0) {
           return {
-            url: chosen.url,
+            url: ordered[0],
+            candidateUrls: ordered,
             size: typeof json.size === 'number' ? json.size : undefined,
             filename: filePath.split('/').pop()
           };
@@ -647,7 +685,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
   private async locateDownloadByFsId(
     fsId: string,
     cookie: string
-  ): Promise<{ url: string; size?: number; filename?: string } | null> {
+  ): Promise<{ url: string; candidateUrls?: string[]; size?: number; filename?: string } | null> {
     try {
       const bdstoken = await this.getBdstoken(cookie);
       const numericId = Number(fsId);
@@ -670,6 +708,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
           if (located) {
             return {
               url: located.url,
+              candidateUrls: located.candidateUrls,
               size: typeof item.size === 'number' ? item.size : parseInt(item.size, 10) || located.size,
               filename: item.server_filename || located.filename
             };
@@ -678,6 +717,7 @@ export class BaiduProvider implements PanProvider, PanDriveProvider {
         if (item.dlink) {
           return {
             url: item.dlink,
+            candidateUrls: [item.dlink],
             size: typeof item.size === 'number' ? item.size : parseInt(item.size, 10) || undefined,
             filename: item.server_filename
           };
