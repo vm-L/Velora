@@ -12,6 +12,7 @@ export const lanWebModalStyles = `    /* Modal Dialogs - 1:1 with Velora Modal *
       justify-content: center;
       align-items: center;
       padding: 16px;
+      overscroll-behavior: contain;
     }
 
     .modal-content {
@@ -24,6 +25,7 @@ export const lanWebModalStyles = `    /* Modal Dialogs - 1:1 with Velora Modal *
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overscroll-behavior: contain;
       color: var(--text-primary);
     }
 
@@ -449,9 +451,16 @@ export const lanWebModalStyles = `    /* Modal Dialogs - 1:1 with Velora Modal *
     }
 
     .file-card:hover .card-select-btn,
+    .file-card:focus-within .card-select-btn,
     .file-card.selected .card-select-btn,
     body.is-selecting .card-select-btn {
       opacity: 1;
+    }
+
+    @media (hover: none) {
+      .card-select-btn {
+        opacity: 0.85;
+      }
     }
 
     .file-card.selected .card-select-btn {

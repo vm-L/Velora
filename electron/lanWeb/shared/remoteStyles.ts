@@ -236,7 +236,6 @@ export const lanWebRemoteStyles = `
       height: 16px;
       border: 1px solid var(--border-color);
       border-radius: 4px;
-      outline: none;
       background: var(--bg-surface);
       cursor: pointer;
       position: relative;

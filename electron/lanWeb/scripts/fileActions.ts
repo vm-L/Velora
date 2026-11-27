@@ -5,7 +5,7 @@ export const lanWebFileActionsScripts = `    window.triggerCreateNewFolder = fun
         return;
       }
       actionModalTitle.innerText = '新建文件夹';
-      actionModalBody.innerHTML = '<input type="text" id="new-folder-name" class="v-input" placeholder="请输入文件夹名称" style="width:100%;" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();submitNewFolder();}">';
+      actionModalBody.innerHTML = '<input type="text" id="new-folder-name" class="v-input" placeholder="请输入文件夹名称" style="width:100%;" onkeydown="if(typeof isImeSafeEnter===\\'function\\'?isImeSafeEnter(event):(event.key===\\'Enter\\'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitNewFolder();}">';
       actionModalFooter.innerHTML = '<button class="v-btn v-btn-secondary" onclick="closeActionModal()">取消</button>' +
         '<button class="v-btn v-btn-primary" onclick="submitNewFolder()">创建</button>';
       actionModal.style.display = 'flex';
@@ -340,7 +340,7 @@ export const lanWebFileActionsScripts = `    window.triggerCreateNewFolder = fun
       var finalName = oldName || (item ? item.name : (targetPath.split(/[\\\\/]/).pop() || ''));
 
       actionModalTitle.innerText = '重命名';
-      actionModalBody.innerHTML = '<input type="text" id="rename-input" class="v-input" value="' + escapeHtml(finalName) + '" style="width:100%;" onkeydown="if(event.key===\\'Enter\\'){event.preventDefault();submitRename(\\'' + encodedPath + '\\');}">';
+      actionModalBody.innerHTML = '<input type="text" id="rename-input" class="v-input" value="' + escapeHtml(finalName) + '" style="width:100%;" onkeydown="if(typeof isImeSafeEnter===\\'function\\'?isImeSafeEnter(event):(event.key===\\'Enter\\'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitRename(\\'' + encodedPath + '\\');}">';
       actionModalFooter.innerHTML = '<button class="v-btn v-btn-secondary" onclick="closeActionModal()">取消</button>' +
         '<button class="v-btn v-btn-primary" onclick="submitRename(\\'' + encodedPath + '\\')">保存</button>';
       actionModal.style.display = 'flex';

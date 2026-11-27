@@ -1,5 +1,6 @@
 export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:1 with Velora App */
     :root {
+      color-scheme: light;
       --bg-app: oklch(98.5% 0.005 90);
       --bg-surface: oklch(100% 0 0);
       --bg-surface-hover: oklch(97.5% 0.008 90);
@@ -30,6 +31,7 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
     }
 
     [data-theme='dark'] {
+      color-scheme: dark;
       --bg-app: oklch(15% 0.005 90);
       --bg-surface: oklch(18% 0.005 90);
       --bg-surface-hover: oklch(22% 0.005 90);
@@ -82,7 +84,7 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      overflow-x: hidden;
+      overflow-x: clip;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -150,9 +152,10 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
       font-weight: 500;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      outline: none;
+      transition: background 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.12s ease-out;
       user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
       flex-shrink: 0;
       white-space: nowrap;
       text-decoration: none;
@@ -196,6 +199,12 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
 
     .v-btn-secondary:hover {
       background: var(--border-color);
+    }
+
+    .v-btn-secondary:active:not(:disabled),
+    .v-btn-danger-soft:active:not(:disabled),
+    .v-btn-icon:active:not(:disabled) {
+      transform: scale(0.97);
     }
 
     .v-btn-secondary.active {
@@ -242,7 +251,8 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
     }
 
     .v-input {
-      padding: 7px 12px;
+      width: 100%;
+      padding: 8px 12px;
       border: 1px solid var(--border-color);
       border-radius: 6px;
       font-size: 13px;
@@ -250,10 +260,36 @@ export const lanWebBaseStyles = `/* Pristine Elegance OKLCH Theme Variables - 1:
       background: var(--bg-app);
       color: var(--text-primary);
       box-sizing: border-box;
-      transition: border-color 0.2s;
+      transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .v-input:focus {
-      border-color: var(--accent-color);
+    .v-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .v-input:focus,
+    .v-input:focus-visible {
+      outline: none;
+      border-color: var(--text-secondary);
+    }
+
+    .v-input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      background: var(--bg-surface-hover);
+    }
+
+    :where(a, button, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--color-accent) 42%, transparent);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
 `;

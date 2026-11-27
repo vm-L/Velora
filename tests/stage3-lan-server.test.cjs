@@ -92,7 +92,8 @@ async function runTests() {
     assert.ok(desktopHtml.includes('id="remote-dl-filter-tabs"'));
     assert.ok(desktopHtml.includes('id="image-prev-btn"'));
     assert.ok(desktopHtml.includes('class="video-edit-modal-content desktop-d2-workbench"'));
-    assert.ok(desktopHtml.includes('class="trim-shortcuts-popover"'));
+    assert.ok(desktopHtml.includes('popovertarget="trim-shortcuts-popover"'));
+    assert.ok(desktopHtml.includes('id="trim-shortcuts-popover" class="trim-shortcuts-popover" popover="auto"'));
     assert.ok(desktopHtml.includes('id="trim-step-prev"'));
     assert.ok(desktopHtml.includes('id="trim-step-next"'));
     assert.ok(desktopHtml.includes('id="trim-modifier-badge"'));
@@ -108,9 +109,14 @@ async function runTests() {
     assert.ok(mobileHtml.includes('class="video-edit-modal-content mobile-s3-workbench"'));
     assert.ok(mobileHtml.includes('id="trim-tier-switch"'));
     assert.ok(mobileHtml.includes('粗略 1/5 m'));
-    assert.ok(mobileHtml.includes('普通 5/10 s'));
-    assert.ok(mobileHtml.includes('精细 0.1/1 s'));
+    assert.ok(mobileHtml.includes('普通 1/10 s'));
+    assert.ok(mobileHtml.includes('精细 0.1 s'));
     assert.ok(mobileHtml.includes('id="trim-export-sheet"'));
+    assert.ok(mobileHtml.includes('mobile-s3-footer-bar'));
+    assert.ok(mobileHtml.includes('id="mobile-s3-play-indicator"'));
+    const mobileSaveBtnMatch = mobileHtml.match(/<button[^>]*id="mobile-s3-open-export-btn"[^>]*>/);
+    assert.ok(mobileSaveBtnMatch && mobileSaveBtnMatch[0].includes('v-btn-secondary'), '移动端底部保存触发按钮应使用 secondary 规范');
+    assert.strictEqual(mobileSaveBtnMatch && mobileSaveBtnMatch[0].includes('v-btn-primary'), false, '移动端二级 Sheet 触发按钮不得使用 primary');
     assert.strictEqual(mobileHtml.includes('id="trim-move-prev-btn"'), false);
     assert.strictEqual(mobileHtml.includes('id="trim-move-next-btn"'), false);
     assert.strictEqual(mobileHtml.includes('id="desktop-context-menu"'), false);
@@ -118,11 +124,17 @@ async function runTests() {
     assert.strictEqual(mobileHtml.includes('class="video-edit-modal-content desktop-d2-workbench"'), false);
     assert.ok(mobileHtml.includes('.segmented-control.mobile-s3-tier-switch'));
     assert.strictEqual(mobileHtml.includes('step-inner'), false);
-    // UI 回归防退化：无废弃连接状态标签、无远程下载/网盘目录选择框、全文档零重复 DOM ID
+    // UI 回归防退化：无废弃连接状态标签、无远程下载/网盘目录选择框、viewport 不禁用缩放、color-scheme 元信息、全文档零重复 DOM ID
     assert.strictEqual(desktopHtml.includes('id="network-indicator"'), false);
     assert.strictEqual(mobileHtml.includes('id="network-indicator"'), false);
     assert.strictEqual(desktopHtml.includes('id="dl-save-dir"'), false);
     assert.strictEqual(desktopHtml.includes('id="pan-download-dir"'), false);
+    for (const [label, html] of [['desktop', desktopHtml], ['mobile', mobileHtml]]) {
+      assert.ok(html.includes('viewport-fit=cover'), `${label} viewport 应包含 viewport-fit=cover`);
+      assert.strictEqual(html.includes('user-scalable=no'), false, `${label} 不应禁用用户缩放`);
+      assert.strictEqual(html.includes('maximum-scale=1.0'), false, `${label} 不应限制 maximum-scale=1.0`);
+      assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), `${label} 应声明 color-scheme 元信息`);
+    }
 
     for (const [label, html] of [['desktop', desktopHtml], ['mobile', mobileHtml]]) {
       const m = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -138,7 +150,7 @@ async function runTests() {
       }
     }
 
-    // 2b. lanWebTrimmerScripts 核心时间码、桌面端修饰键步长与移动端 S3 三档配置 VM 实测
+    // 2b. lanWebTrimmerScripts 核心时间码、桌面端修饰键步长、移动端 S3 步长与整秒吸附实测
     const { lanWebTrimmerScripts } = require(
       bundleToCjs(path.join(rootDir, 'electron/lanWeb/scripts/trimmer.ts'), 'lanTrimmer.cjs')
     );
@@ -159,7 +171,7 @@ async function runTests() {
     };
     vm.createContext(trimmerSandbox);
     vm.runInContext(
-      lanWebTrimmerScripts + '\n__exports = { formatTimeSec, parseTimeSec, resolveDesktopStepByModifiers, MOBILE_TIER_CONFIGS };',
+      lanWebTrimmerScripts + '\n__exports = { formatTimeSec, parseTimeSec, resolveDesktopStepByModifiers, MOBILE_TIER_CONFIGS, computeSnapSecondTarget };',
       trimmerSandbox
     );
     const trimmerApi = trimmerSandbox.__exports;
@@ -180,19 +192,177 @@ async function runTests() {
     );
     assert.deepStrictEqual(
       Array.from(trimmerApi.MOBILE_TIER_CONFIGS.normal, (x) => x.delta),
-      [-10, -5, 5, 10]
+      [-10, -1, 1, 10]
     );
-    assert.deepStrictEqual(
-      Array.from(trimmerApi.MOBILE_TIER_CONFIGS.fine, (x) => x.delta),
-      [-1, -0.1, 0.1, 1]
-    );
-    // 新增片段静默无 Toast，自动滚动到底部，且移动端每行自带上下移按钮
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[0].snapSecDir, -1);
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[0].label, '上一秒');
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[1].delta, -0.1);
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[2].delta, 0.1);
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[3].snapSecDir, 1);
+    assert.strictEqual(trimmerApi.MOBILE_TIER_CONFIGS.fine[3].label, '下一秒');
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(2.3, 1, 60), 3);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(2.3, -1, 60), 2);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(2.0, 1, 60), 3);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(2.0, -1, 60), 1);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(0.3, -1, 60), 0);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(0.0, -1, 60), 0);
+    assert.strictEqual(trimmerApi.computeSnapSecondTarget(59.4, 1, 59.8), 59.8);
+    // 新增片段静默无 Toast，自动滚动到底部，且移动端每行自带上下移与删除按钮
     trimmerSandbox.window.addNewSegment();
     trimmerSandbox.window.addNewSegment();
     assert.strictEqual(trimmerToasts.length, 0);
     assert.strictEqual(mockListEl.scrollTop, 420);
     assert.ok(mockListEl.innerHTML.includes('moveSegmentAt(0, -1)'));
     assert.ok(mockListEl.innerHTML.includes('moveSegmentAt(1, 1)'));
+    assert.ok(mockListEl.innerHTML.includes('mobile-seg-del-btn'));
+
+    // 2b-2. 校验移动端两步保存切换 (确认覆盖 / 开始剪辑)、跳过二次确认弹窗与防重复提交、以及 isImeSafeEnter 组合键判定
+    const { lanWebCoreScripts } = require(
+      bundleToCjs(path.join(rootDir, 'electron/lanWeb/scripts/core.ts'), 'lanCore.cjs')
+    );
+    const noopEl = () => ({
+      style: {},
+      value: '',
+      innerText: '',
+      innerHTML: '',
+      className: '',
+      disabled: false,
+      classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
+      addEventListener: () => {},
+      setAttribute: () => {},
+      getAttribute: () => null,
+      focus: () => {}
+    });
+    const coreSandbox = {
+      window: {
+        location: { origin: 'http://127.0.0.1:8899', pathname: '/desktop', search: '', href: 'http://127.0.0.1:8899/desktop' },
+        matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+        addEventListener: () => {},
+        isLanDesktopMode: () => true,
+        isLanMobileMode: () => false
+      },
+      document: {
+        documentElement: { setAttribute: () => {}, getAttribute: () => 'light', style: {}, classList: { toggle: () => {}, add: () => {}, remove: () => {} } },
+        body: { classList: { contains: () => false, toggle: () => {}, add: () => {}, remove: () => {} }, appendChild: () => {} },
+        getElementById: () => noopEl(),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: () => {}
+      },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      navigator: {},
+      fetch: async () => ({ json: async () => ({}) }),
+      console
+    };
+    vm.createContext(coreSandbox);
+    vm.runInContext(lanWebCoreScripts + '\n__coreExports = { isImeSafeEnter };', coreSandbox);
+    const { isImeSafeEnter } = coreSandbox.__coreExports;
+    assert.strictEqual(isImeSafeEnter({ key: 'Enter', isComposing: false, keyCode: 13 }), true);
+    assert.strictEqual(isImeSafeEnter({ key: 'Enter', isComposing: true, keyCode: 13 }), false);
+    assert.strictEqual(isImeSafeEnter({ key: 'Enter', isComposing: false, keyCode: 229 }), false);
+    assert.strictEqual(isImeSafeEnter({ key: 'a', isComposing: false, keyCode: 65 }), false);
+
+    let confirmDialogCount = 0;
+    let submitBtnDisabledDuringFetch = false;
+    let draftStoreRaw = JSON.stringify({ '/demo/clip.mp4': { segments: [{ id: 1, start: 1, end: 5, valid: true }] } });
+    const makeClassList = (initial = []) => {
+      const set = new Set(initial);
+      return {
+        add: (...cls) => cls.forEach((c) => set.add(c)),
+        remove: (...cls) => cls.forEach((c) => set.delete(c)),
+        toggle: (c, force) => {
+          if (typeof force === 'boolean') force ? set.add(c) : set.delete(c);
+          else set.has(c) ? set.delete(c) : set.add(c);
+        },
+        contains: (c) => set.has(c)
+      };
+    };
+    const mobBodyClassList = makeClassList(['lan-mobile-mode']);
+    const mobSubmitBtn = { innerText: '开始剪辑', className: 'v-btn v-btn-primary', disabled: false, classList: makeClassList(['v-btn', 'v-btn-primary']) };
+    const mobSaveModeInput = { value: 'replace' };
+    const mobWarnEl = { style: { display: 'none' }, classList: makeClassList() };
+    const mobFilenameWrap = { style: { display: 'none' }, classList: makeClassList() };
+    const mobFilenameInput = { value: 'out.mp4' };
+    const mobExportSheet = { style: { display: 'flex' }, classList: makeClassList(['is-open']) };
+    const mobVideoEditModal = { style: { display: 'flex' } };
+    const mobCustomDialogModal = { style: { display: 'none' } };
+    let mobPlayToggleCount = 0;
+    const mobKeydownHandlers = [];
+    const mobSaveSandbox = {
+      window: {
+        addEventListener: (ev, fn) => { if (ev === 'keydown') mobKeydownHandlers.push(fn); },
+        location: { origin: 'http://127.0.0.1:8899' },
+        showConfirm: async () => { confirmDialogCount++; return true; }
+      },
+      document: {
+        body: { classList: mobBodyClassList },
+        addEventListener: (ev, fn) => { if (ev === 'keydown') mobKeydownHandlers.push(fn); },
+        querySelector: () => null,
+        getElementById: (id) => {
+          const map = {
+            'trim-save-mode': mobSaveModeInput,
+            'trim-replace-warning': mobWarnEl,
+            'trim-filename-wrap': mobFilenameWrap,
+            'trim-filename-input': mobFilenameInput,
+            'trim-submit-btn': mobSubmitBtn,
+            'trim-export-sheet': mobExportSheet,
+            'video-edit-modal': mobVideoEditModal,
+            'custom-dialog-modal': mobCustomDialogModal,
+            'trimmer-video': { paused: true, ended: false, duration: 30, play: () => { mobPlayToggleCount++; return Promise.resolve(); }, pause: () => {} },
+            'trimmer-segments-list': { innerHTML: '', scrollTop: 0, scrollHeight: 0 }
+          };
+          return map[id] || null;
+        }
+      },
+      localStorage: {
+        getItem: () => draftStoreRaw,
+        setItem: (_k, val) => { draftStoreRaw = val; }
+      },
+      showToast: () => {},
+      closeOverlayViaUi: (_id, cb) => { if (cb) cb(); },
+      state: {
+        currentPath: '/demo',
+        currentTrimPath: '/demo/clip.mp4',
+        trimDuration: 30,
+        trimSegments: [{ id: 1, start: 1, end: 5, valid: true }],
+        selectedSegmentIndex: 0,
+        items: [{ path: '/demo/clip.mp4', name: 'clip.mp4' }]
+      },
+      apiFetch: async () => {
+        submitBtnDisabledDuringFetch = mobSubmitBtn.disabled === true;
+        return { success: true };
+      },
+      console
+    };
+    mobSaveSandbox.showConfirm = mobSaveSandbox.window.showConfirm;
+    vm.createContext(mobSaveSandbox);
+    vm.runInContext(lanWebTrimmerScripts, mobSaveSandbox);
+    mobSaveSandbox.window.setTrimSaveMode('replace');
+    assert.strictEqual(mobSubmitBtn.innerText, '确认覆盖');
+    assert.ok(mobSubmitBtn.className.includes('v-btn-danger-soft'));
+    mobSaveSandbox.window.setTrimSaveMode('saveAs');
+    assert.strictEqual(mobSubmitBtn.innerText, '开始剪辑');
+    assert.ok(mobSubmitBtn.className.includes('v-btn-primary'));
+    mobSaveSandbox.window.setTrimSaveMode('replace');
+    await mobSaveSandbox.window.submitVideoCut();
+    assert.strictEqual(confirmDialogCount, 0, '移动端选择覆盖后点确认覆盖应直接提交，不弹出二次确认弹窗');
+    assert.strictEqual(submitBtnDisabledDuringFetch, true, '提交视频剪辑请求期间应禁用提交按钮防止重复提交');
+    assert.strictEqual(mobSubmitBtn.disabled, false, '请求完成后应恢复提交按钮状态');
+    assert.strictEqual(Boolean(JSON.parse(draftStoreRaw)['/demo/clip.mp4']), false, '提交成功后应清理本地剪辑草稿');
+
+    // 桌面端 custom-dialog-modal 打开时应屏蔽剪辑快捷键（如空格）
+    mobBodyClassList.remove('lan-mobile-mode');
+    mobBodyClassList.add('lan-desktop-mode');
+    mobCustomDialogModal.style.display = 'flex';
+    let spacePreventedWithDialogOpen = false;
+    mobKeydownHandlers.forEach((fn) => fn({
+      key: ' ',
+      code: 'Space',
+      target: {},
+      preventDefault: () => { spacePreventedWithDialogOpen = true; }
+    }));
+    assert.strictEqual(spacePreventedWithDialogOpen, false, 'custom-dialog-modal 打开时应屏蔽剪辑区空格快捷键');
+    assert.strictEqual(mobPlayToggleCount, 0, 'custom-dialog-modal 打开时不应触发空格播放');
 
     // 2c. 校验模态框防滚动穿透脚本允许桌面端 D2 与移动端 S3 片段列表正常滚轮/触摸滚动
     const { lanWebPreviewAndSearchScripts } = require(
@@ -355,18 +525,36 @@ async function runTests() {
     assert.strictEqual(closedBottom, 1);
     assert.strictEqual(historyBackCalls, 2);
 
-    // 2e. 校验 desktopInteractions 右键菜单策略与 remoteScripts 下载状态筛选
+    // 2e. 校验 desktopInteractions 右键菜单策略、键盘导航陷阱与 remoteScripts 下载状态筛选
     const { lanWebDesktopInteractionsScripts } = require(
       bundleToCjs(path.join(rootDir, 'electron/lanWeb/scripts/desktopInteractions.ts'), 'lanDeskInt.cjs')
     );
+    let deskFocusedEl = null;
+    const ctxBtn1 = { focus: () => { deskFocusedEl = ctxBtn1; deskSandbox.document.activeElement = ctxBtn1; } };
+    const ctxBtn2 = { focus: () => { deskFocusedEl = ctxBtn2; deskSandbox.document.activeElement = ctxBtn2; } };
+    const ctxMenuMock = {
+      style: { display: 'none' },
+      setAttribute: () => {},
+      contains: (el) => el === ctxBtn1 || el === ctxBtn2,
+      querySelector: () => ctxBtn1,
+      querySelectorAll: (sel) => (sel === '.desktop-ctx-item' ? [ctxBtn1, ctxBtn2] : [])
+    };
+    const deskWinKeydowns = [];
     const deskSandbox = {
-      window: { addEventListener: () => {}, innerWidth: 1280, innerHeight: 800 },
+      window: {
+        addEventListener: (ev, fn) => { if (ev === 'keydown') deskWinKeydowns.push(fn); },
+        innerWidth: 1280,
+        innerHeight: 800
+      },
       document: {
+        activeElement: null,
         addEventListener: () => {},
-        getElementById: () => null,
+        getElementById: (id) => (id === 'desktop-context-menu' ? ctxMenuMock : null),
         querySelector: () => null,
         querySelectorAll: () => []
       },
+      isLanDesktopMode: () => true,
+      hasAnyOpenLanModal: () => false,
       fileGrid: null,
       state: { activeMainView: 'files', allowEdit: false, selectedPaths: new Set(), items: [], internalDragPaths: [] },
       getFileCategory: (i) => (i.isDirectory ? 'folder' : 'video'),
@@ -385,6 +573,17 @@ async function runTests() {
     });
     assert.ok(singleReadonlyMenu.some((m) => m.label === '下载'));
     assert.strictEqual(singleReadonlyMenu.some((m) => m.label === '删除'), false);
+
+    ctxMenuMock.style.display = 'flex';
+    deskSandbox.document.activeElement = ctxBtn1;
+    deskWinKeydowns.forEach((fn) => fn({ key: 'ArrowDown', preventDefault: () => {}, stopPropagation: () => {} }));
+    assert.strictEqual(deskFocusedEl, ctxBtn2, '桌面右键菜单打开时 ArrowDown 应聚焦下一菜单项');
+    deskWinKeydowns.forEach((fn) => fn({ key: 'ArrowUp', preventDefault: () => {}, stopPropagation: () => {} }));
+    assert.strictEqual(deskFocusedEl, ctxBtn1, '桌面右键菜单打开时 ArrowUp 应聚焦上一菜单项');
+    deskWinKeydowns.forEach((fn) => fn({ key: 'End', preventDefault: () => {}, stopPropagation: () => {} }));
+    assert.strictEqual(deskFocusedEl, ctxBtn2, '桌面右键菜单打开时 End 应跳至末项');
+    deskWinKeydowns.forEach((fn) => fn({ key: 'Escape', preventDefault: () => {}, stopPropagation: () => {} }));
+    assert.strictEqual(ctxMenuMock.style.display, 'none', 'Escape 应关闭桌面右键菜单');
 
     const { lanWebRemoteScripts } = require(
       bundleToCjs(path.join(rootDir, 'electron/lanWeb/shared/remoteScripts.ts'), 'lanRemote.cjs')
@@ -474,6 +673,55 @@ async function runTests() {
     ]) {
       assert.strictEqual(noDarkBorderRe.test(mobileCss), false, `移动端选中态不应使用黑边: ${noDarkBorderRe}`);
     }
+
+    // Modern Web Guidance 与瓷器 UI 跨端样式规范校验
+    for (const [label, css] of [['desktop', desktopCss], ['mobile', mobileCss]]) {
+      assert.ok(css.includes('color-scheme: light'), `${label} 浅色主题应声明 color-scheme: light`);
+      assert.ok(css.includes('color-scheme: dark'), `${label} 深色主题应声明 color-scheme: dark`);
+      assert.ok(css.includes(':focus-visible'), `${label} 应包含统一 :focus-visible 焦点环`);
+      assert.ok(css.includes('prefers-reduced-motion: reduce'), `${label} 应包含减动效媒体查询`);
+      assert.ok(css.includes('@media (hover: none)'), `${label} 悬停操作在无 hover 设备应默认可见`);
+      assert.ok(css.includes('.file-card:focus-within .card-select-btn'), `${label} 卡片选框应在 focus-within 可见`);
+      assert.ok(css.includes('touch-action: manipulation'), `${label} .v-btn 应禁用双击缩放延迟`);
+      assert.ok(css.includes('overscroll-behavior: contain'), `${label} 模态框应包含 overscroll-behavior: contain`);
+
+      const vInputMatch = css.match(/^[ \t]*\.v-input\s*\{([^}]*)\}/m);
+      assert.ok(
+        vInputMatch && vInputMatch[1].includes('outline: none') && vInputMatch[1].includes('padding: 8px 12px'),
+        `${label} .v-input 应与 VInput.vue 保持 1:1 瓷器样式且禁用默认外轮廓`
+      );
+      const vInputFocusMatch = css.match(/\.v-input:focus,\s*\.v-input:focus-visible\s*\{([^}]*)\}/);
+      assert.ok(
+        vInputFocusMatch &&
+          vInputFocusMatch[1].includes('outline: none') &&
+          vInputFocusMatch[1].includes('border-color: var(--text-secondary)') &&
+          !vInputFocusMatch[1].includes('var(--accent-color)') &&
+          !vInputFocusMatch[1].includes('var(--color-accent)'),
+        `${label} .v-input 聚焦态应仅切换 --text-secondary 边框且无双黑外框`
+      );
+      const focusRingMatch = css.match(/:where\(([^)]+)\):focus-visible\s*\{([^}]*)\}/);
+      assert.ok(focusRingMatch, `${label} 应包含非输入控件全局 :focus-visible 规则`);
+      assert.strictEqual(
+        /\b(?:select|textarea)\b/.test(focusRingMatch[1]) || /(?:^|[\s,])input(?=[,\s)])/.test(focusRingMatch[1]),
+        false,
+        `${label} 全局 :focus-visible 不应匹配裸 input/select/textarea`
+      );
+      const sortFocusMatch = css.match(/\.sort-select:focus,\s*\.sort-select:focus-visible\s*\{([^}]*)\}/);
+      assert.ok(
+        sortFocusMatch && sortFocusMatch[1].includes('outline: none') && sortFocusMatch[1].includes('border-color: var(--text-secondary)'),
+        `${label} .sort-select 聚焦态应与瓷器规范一致`
+      );
+    }
+    assert.ok(desktopCss.includes('container: desktop-workspace / inline-size'), '桌面工作区应启用容器查询');
+    assert.ok(desktopCss.includes('@container desktop-workspace (max-width: 760px)'), '桌面列表应按容器宽度隐藏时间列');
+    assert.ok(desktopCss.includes('@container desktop-workspace (max-width: 580px)'), '桌面列表应按容器宽度隐藏大小列');
+    assert.ok(desktopCss.includes('container: desktop-trimmer / inline-size'), '桌面剪辑器应启用容器查询');
+    assert.ok(desktopCss.includes('@container desktop-trimmer (max-width: 780px)'), '桌面剪辑器窄容器应自动堆叠');
+    assert.ok(desktopCss.includes('@supports (position-area: block-end)'), '快捷键 popover 应使用 anchor position-area 渐进增强');
+    assert.ok(mobileCss.includes('scroll-snap-type: x mandatory'), '移动端列表左滑应使用 CSS Scroll Snap');
+    assert.ok(mobileCss.includes('overscroll-behavior: chain'), '移动端列表 Scroll Snap 应声明 overscroll-behavior: chain');
+    assert.ok(mobileCss.includes('@media (pointer: coarse)'), '移动端粗指针触控目标应扩大热区');
+    assert.ok(mobileCss.includes('scroll-padding-top: 58px'), '移动端应保留吸顶滚动安全内边距');
 
     const { lanWebBrowserScripts } = require(
       bundleToCjs(path.join(rootDir, 'electron/lanWeb/scripts/browser.ts'), 'lanBrowser.cjs')
@@ -636,6 +884,16 @@ async function runTests() {
     assert.ok(mobileRowHtml.includes('mobile-row-more-btn') && mobileRowHtml.includes('openItemActions'));
     assert.ok(mobileRowHtml.includes('<polyline points="20 6 9 17 4 12"></polyline>'));
     assert.strictEqual(mobileRowHtml.includes('>✓<'), false);
+    assert.ok(mobileRowHtml.includes('has-swipe-actions'));
+    assert.ok(mobileRowHtml.includes('role="group" aria-label="快捷操作"'));
+    assert.ok(
+      mobileRowHtml.indexOf('<div class="mobile-list-row"') < mobileRowHtml.indexOf('<div class="mobile-swipe-actions"'),
+      'Scroll Snap 移动端列表行应先渲染内容行，再渲染快捷操作区'
+    );
+    const { lanWebMobileInteractionsScripts } = require(
+      bundleToCjs(path.join(rootDir, 'electron/lanWeb/scripts/mobileInteractions.ts'), 'lanMobInt.cjs')
+    );
+    assert.strictEqual(lanWebMobileInteractionsScripts.includes('translateX('), false, '移动端列表左滑不应再使用 JS translateX 手动拦截滑动');
     browserSandbox.window.openItemActions(encodeURIComponent('/demo/clip.mp4'));
     assert.strictEqual(browserSandbox.actionModal.style.display, 'flex', '移动端应继续通过 openItemActions 打开操作面板');
 

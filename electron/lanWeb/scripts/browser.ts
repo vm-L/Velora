@@ -380,7 +380,7 @@ export const lanWebBrowserScripts = `    function normalizeBrowserPath(p) {
 
     function buildDesktopRowActionBtn(title, fnName, encodedPath, svgBody, extraClass) {
       var cls = 'row-action-btn' + (extraClass ? ' ' + extraClass : '');
-      return '<button class="' + cls + '" type="button" title="' + title + '" onclick="event.stopPropagation(); ' + fnName + '(\\'' + encodedPath + '\\')">' +
+      return '<button class="' + cls + '" type="button" title="' + title + '" aria-label="' + title + '" onclick="event.stopPropagation(); ' + fnName + '(\\'' + encodedPath + '\\')">' +
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + svgBody + '</svg>' +
         '</button>';
     }
@@ -449,8 +449,7 @@ export const lanWebBrowserScripts = `    function normalizeBrowserPath(p) {
 
       var hasMoreMenu = state.allowEdit || !item.isDirectory;
 
-      return '<div class="mobile-list-row-wrap' + (isSelected ? ' selected' : '') + '" data-idx="' + idx + '" data-path="' + encodedPath + '">' +
-        (swipeBtns ? '<div class="mobile-swipe-actions">' + swipeBtns + '</div>' : '') +
+      return '<div class="mobile-list-row-wrap' + (isSelected ? ' selected' : '') + (swipeBtns ? ' has-swipe-actions' : '') + '" data-idx="' + idx + '" data-path="' + encodedPath + '">' +
         '<div class="mobile-list-row" data-idx="' + idx + '" onclick="handleCardClick(' + idx + ', event)">' +
           '<div class="mobile-row-check" onclick="event.stopPropagation(); toggleCardSelection(' + idx + ', event)">' + getCheckIconSvg(13) + '</div>' +
           '<div class="mobile-row-icon">' + iconSvg + '</div>' +
@@ -463,6 +462,7 @@ export const lanWebBrowserScripts = `    function normalizeBrowserPath(p) {
           '</div>' +
           (hasMoreMenu ? '<button class="mobile-row-more-btn" type="button" aria-label="操作菜单" onclick="event.stopPropagation(); openItemActions(\\'' + encodedPath + '\\')">⋮</button>' : '') +
         '</div>' +
+        (swipeBtns ? '<div class="mobile-swipe-actions" role="group" aria-label="快捷操作">' + swipeBtns + '</div>' : '') +
       '</div>';
     }
 

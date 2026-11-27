@@ -23,13 +23,13 @@ modalsBody = modalsBody.replace(
         <div class="modal-header player-preview-header">
           <span id="video-modal-title" class="player-preview-title"></span>
           <div class="player-preview-actions">
-            <button id="video-preview-download-btn" class="v-btn v-btn-icon" type="button" onclick="downloadCurrentPreviewVideo()" title="下载">
+            <button id="video-preview-download-btn" class="v-btn v-btn-icon" type="button" onclick="downloadCurrentPreviewVideo()" title="下载" aria-label="下载">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             </button>
-            <button id="video-preview-edit-btn" class="v-btn v-btn-icon" type="button" style="display:none;" onclick="editCurrentPreviewVideo()" title="视频剪辑">
+            <button id="video-preview-edit-btn" class="v-btn v-btn-icon" type="button" style="display:none;" onclick="editCurrentPreviewVideo()" title="视频剪辑" aria-label="视频剪辑">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
             </button>
-            <button class="v-btn v-btn-icon" type="button" onclick="closeVideoModal()" title="关闭">✕</button>
+            <button class="v-btn v-btn-icon" type="button" onclick="closeVideoModal()" title="关闭" aria-label="关闭">✕</button>
           </div>
         </div>
         <div id="player-video-wrap" class="player-video-wrap">
@@ -51,18 +51,18 @@ modalsBody = modalsBody.replace(
         <span id="image-lightbox-counter" class="image-lightbox-counter">1 / 1</span>
         <span id="image-lightbox-name" class="image-lightbox-name"></span>
         <div class="image-lightbox-actions">
-          <button id="image-zoom-reset-btn" class="v-btn v-btn-icon image-lightbox-btn" type="button" style="display:none;" onclick="resetImageLightboxTransform()" title="还原缩放">1:1</button>
-          <button class="v-btn v-btn-icon image-lightbox-btn" type="button" onclick="downloadCurrentPreviewImage()" title="下载">
+          <button id="image-zoom-reset-btn" class="v-btn v-btn-icon image-lightbox-btn" type="button" style="display:none;" onclick="resetImageLightboxTransform()" title="还原缩放" aria-label="还原缩放">1:1</button>
+          <button class="v-btn v-btn-icon image-lightbox-btn" type="button" onclick="downloadCurrentPreviewImage()" title="下载" aria-label="下载">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           </button>
-          <button class="v-btn v-btn-icon image-lightbox-btn" type="button" onclick="closeImageModal()" title="关闭">✕</button>
+          <button class="v-btn v-btn-icon image-lightbox-btn" type="button" onclick="closeImageModal()" title="关闭" aria-label="关闭">✕</button>
         </div>
       </div>
-      <button id="image-prev-btn" class="image-nav-arrow is-prev" type="button" onclick="event.stopPropagation(); stepLightboxImage(-1)" title="上一张">‹</button>
+      <button id="image-prev-btn" class="image-nav-arrow is-prev" type="button" onclick="event.stopPropagation(); stepLightboxImage(-1)" title="上一张" aria-label="上一张">‹</button>
       <div id="image-stage-viewport" class="image-modal-content image-stage-viewport">
         <img id="main-image" src="" alt="preview" draggable="false">
       </div>
-      <button id="image-next-btn" class="image-nav-arrow is-next" type="button" onclick="event.stopPropagation(); stepLightboxImage(1)" title="下一张">›</button>
+      <button id="image-next-btn" class="image-nav-arrow is-next" type="button" onclick="event.stopPropagation(); stepLightboxImage(1)" title="下一张" aria-label="下一张">›</button>
     </div>
 
     `
@@ -126,11 +126,11 @@ export const lanWebDownloadsPanelMarkup = `
                     <label for="dl-url-input">直链或 M3U8 地址</label>
                     <button id="dl-paste-btn" class="v-btn v-btn-secondary mobile-inline-paste-btn" type="button" onclick="pasteIntoInput('dl-url-input')">粘贴</button>
                   </div>
-                  <input type="url" id="dl-url-input" class="v-input" placeholder="粘贴 HTTP / HTTPS 下载链接或 M3U8 地址" onkeydown="if(event.key==='Enter'){event.preventDefault();submitRemoteDownload();}">
+                  <input type="url" id="dl-url-input" class="v-input" placeholder="粘贴 HTTP / HTTPS 下载链接或 M3U8 地址" onkeydown="if(typeof isImeSafeEnter==='function'?isImeSafeEnter(event):(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitRemoteDownload();}">
                 </div>
                 <div class="remote-form-field full-span">
                   <label for="dl-name-input">自定义文件名（选填）</label>
-                  <input type="text" id="dl-name-input" class="v-input" placeholder="留空则自动识别文件名，默认保存至桌面端设置的下载目录" onkeydown="if(event.key==='Enter'){event.preventDefault();submitRemoteDownload();}">
+                  <input type="text" id="dl-name-input" class="v-input" placeholder="留空则自动识别文件名，默认保存至桌面端设置的下载目录" onkeydown="if(typeof isImeSafeEnter==='function'?isImeSafeEnter(event):(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitRemoteDownload();}">
                 </div>
               </div>
               <div class="remote-form-actions">
@@ -177,11 +177,11 @@ export const lanWebPanPanelMarkup = `
             <div class="remote-form-grid">
               <div class="remote-form-field full-span">
                 <label for="pan-url-input">分享链接或口令</label>
-                <input type="text" id="pan-url-input" class="v-input" placeholder="粘贴夸克 / 百度 / 123 / 迅雷 / 115 / UC / 蓝奏等分享口令" onkeydown="if(event.key==='Enter'){event.preventDefault();submitLanPanParse();}">
+                <input type="text" id="pan-url-input" class="v-input" placeholder="粘贴夸克 / 百度 / 123 / 迅雷 / 115 / UC / 蓝奏等分享口令" onkeydown="if(typeof isImeSafeEnter==='function'?isImeSafeEnter(event):(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitLanPanParse();}">
               </div>
               <div class="remote-form-field full-span">
                 <label for="pan-pwd-input">提取码（选填，口令含提取码时自动识别）</label>
-                <input type="text" id="pan-pwd-input" class="v-input" placeholder="选填，下载时默认保存至桌面端设置的下载目录" onkeydown="if(event.key==='Enter'){event.preventDefault();submitLanPanParse();}">
+                <input type="text" id="pan-pwd-input" class="v-input" placeholder="选填，下载时默认保存至桌面端设置的下载目录" onkeydown="if(typeof isImeSafeEnter==='function'?isImeSafeEnter(event):(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitLanPanParse();}">
               </div>
             </div>
             <div class="remote-form-actions">

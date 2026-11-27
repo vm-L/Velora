@@ -1,4 +1,10 @@
 export const lanMobileStyles = `
+    html:has(> body.lan-mobile-mode),
+    body.lan-mobile-mode {
+      scroll-padding-top: 58px;
+      scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    }
+
     body.lan-mobile-mode #app {
       min-height: 100vh;
       padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
@@ -6,14 +12,14 @@ export const lanMobileStyles = `
 
     body.lan-mobile-mode header {
       height: 50px;
-      padding: 0 12px;
+      padding: 0 calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
       position: sticky;
       top: 0;
       z-index: 60;
     }
 
     body.lan-mobile-mode main.mobile-main-content {
-      padding: 10px 12px 24px;
+      padding: 10px calc(12px + env(safe-area-inset-right, 0px)) 24px calc(12px + env(safe-area-inset-left, 0px));
       flex: 1;
     }
 
@@ -83,12 +89,36 @@ export const lanMobileStyles = `
     }
 
     .mobile-list-row-wrap {
-      position: relative;
-      overflow: hidden;
+      display: grid;
+      grid-template-columns: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior: auto;
+      overscroll-behavior: chain;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
       border-radius: 10px;
       border: 1px solid var(--border-light);
       background: var(--bg-tertiary);
       box-shadow: var(--shadow-sm);
+    }
+
+    .mobile-list-row-wrap::-webkit-scrollbar {
+      display: none;
+    }
+
+    .mobile-list-row-wrap.has-swipe-actions {
+      grid-template-columns: 100% max-content;
+    }
+
+    body.lan-mobile-mode.is-selecting .mobile-list-row-wrap {
+      overflow-x: hidden;
+      grid-template-columns: 100%;
+    }
+
+    body.lan-mobile-mode.is-selecting .mobile-swipe-actions {
+      display: none;
     }
 
     .mobile-list-row-wrap.selected {
@@ -101,13 +131,10 @@ export const lanMobileStyles = `
     }
 
     .mobile-swipe-actions {
-      position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
       display: flex;
       align-items: stretch;
-      z-index: 1;
+      scroll-snap-align: end;
+      scroll-snap-stop: always;
     }
 
     .mobile-swipe-btn {
@@ -143,16 +170,17 @@ export const lanMobileStyles = `
     }
 
     .mobile-list-row {
-      position: relative;
-      z-index: 2;
       min-height: 58px;
+      width: 100%;
+      min-width: 0;
       padding: 8px 4px 8px 10px;
       background: var(--bg-surface);
       display: flex;
       align-items: center;
       gap: 10px;
       cursor: pointer;
-      touch-action: pan-y;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
       -webkit-user-select: none;
       user-select: none;
     }
@@ -428,7 +456,7 @@ export const lanMobileStyles = `
       right: 0;
       bottom: 0;
       height: calc(58px + env(safe-area-inset-bottom, 0px));
-      padding: 0 8px env(safe-area-inset-bottom, 0px);
+      padding: 0 calc(8px + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(8px + env(safe-area-inset-left, 0px));
       background: var(--bg-surface);
       border-top: 1px solid var(--border-color);
       display: flex;
@@ -549,7 +577,7 @@ export const lanMobileStyles = `
       right: 0;
       bottom: 0;
       height: calc(58px + env(safe-area-inset-bottom, 0px));
-      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       background: var(--bg-surface);
       border-top: 1px solid var(--border-color);
       display: flex;
@@ -588,5 +616,37 @@ export const lanMobileStyles = `
       min-width: 16px;
       height: 16px;
       font-size: 10px;
+    }
+
+    @media (pointer: coarse) {
+      body.lan-mobile-mode .mobile-toolbar-row .nav-back-btn,
+      body.lan-mobile-mode .mobile-toolbar-actions .v-btn-icon {
+        min-width: 38px;
+        min-height: 38px;
+      }
+
+      body.lan-mobile-mode .mobile-row-more-btn {
+        width: 44px;
+        height: 44px;
+      }
+
+      body.lan-mobile-mode .card-actions-btn {
+        width: 38px;
+        height: 38px;
+      }
+
+      body.lan-mobile-mode .mobile-select-action-btn {
+        min-height: 44px;
+      }
+
+      body.lan-mobile-mode .mobile-swipe-btn {
+        min-width: 68px;
+      }
+
+      body.lan-mobile-mode .mobile-only-dl-trigger,
+      body.lan-mobile-mode .mobile-only-pan-paste {
+        min-height: 38px;
+        padding: 0 12px;
+      }
     }
 `;

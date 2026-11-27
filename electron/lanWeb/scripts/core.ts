@@ -1,4 +1,4 @@
-export const lanWebCoreScripts = `function escapeHtml(str) {
+export const lanWebCoreScripts = `    function escapeHtml(str) {
       if (!str) return '';
       return String(str)
         .replace(/&/g, '&amp;')
@@ -6,6 +6,10 @@ export const lanWebCoreScripts = `function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function isImeSafeEnter(e) {
+      return !!(e && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229);
     }
 
     function isLanDesktopMode() {
@@ -44,7 +48,20 @@ export const lanWebCoreScripts = `function escapeHtml(str) {
       isSearching: false,
       searchResults: [],
       sort: 'mtime-desc',
-      theme: localStorage.getItem('velora_theme') || 'light',
+      theme: (function() {
+        try {
+          var saved = localStorage.getItem('velora_theme');
+          if (saved === 'dark' || saved === 'light') return saved;
+          if (typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute) {
+            var dt = document.documentElement.getAttribute('data-theme');
+            if (dt === 'dark' || dt === 'light') return dt;
+          }
+          if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            return 'dark';
+          }
+        } catch (e) {}
+        return 'light';
+      })(),
       selectedPaths: new Set(),
       focusedIdx: -1,
       lastSelectedIdx: -1,
@@ -149,17 +166,37 @@ export const lanWebCoreScripts = `function escapeHtml(str) {
     }
 
     // Theme Setup
-    function applyTheme(theme) {
+    function applyTheme(theme, skipPersist) {
       state.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
-      localStorage.setItem('velora_theme', theme);
-      document.getElementById('theme-icon-light').style.display = theme === 'light' ? 'block' : 'none';
-      document.getElementById('theme-icon-dark').style.display = theme === 'dark' ? 'block' : 'none';
+      document.documentElement.style.colorScheme = theme;
+      if (!skipPersist) {
+        try { localStorage.setItem('velora_theme', theme); } catch (e) {}
+      }
+      var lightIcon = document.getElementById('theme-icon-light');
+      var darkIcon = document.getElementById('theme-icon-dark');
+      if (lightIcon) lightIcon.style.display = theme === 'light' ? 'block' : 'none';
+      if (darkIcon) darkIcon.style.display = theme === 'dark' ? 'block' : 'none';
     }
-    applyTheme(state.theme);
+    applyTheme(state.theme, true);
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      try {
+        var themeMql = window.matchMedia('(prefers-color-scheme: dark)');
+        var onSystemThemeChange = function(ev) {
+          var hasManual = false;
+          try { hasManual = !!localStorage.getItem('velora_theme'); } catch (e) {}
+          if (!hasManual) {
+            applyTheme(ev.matches ? 'dark' : 'light', true);
+          }
+        };
+        if (themeMql.addEventListener) themeMql.addEventListener('change', onSystemThemeChange);
+        else if (themeMql.addListener) themeMql.addListener(onSystemThemeChange);
+      } catch (e) {}
+    }
     document.getElementById('theme-btn').addEventListener('click', function(event) {
       var newTheme = state.theme === 'light' ? 'dark' : 'light';
-      if (!document.startViewTransition) {
+      var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (!document.startViewTransition || reduceMotion) {
         applyTheme(newTheme);
         return;
       }
@@ -345,7 +382,7 @@ export const lanWebCoreScripts = `function escapeHtml(str) {
         input.value = opts.defaultValue || '';
         input.placeholder = opts.placeholder || '';
         input.onkeydown = function(e) {
-          if (e.key === 'Enter') {
+          if (isImeSafeEnter(e)) {
             e.preventDefault();
             window.confirmCustomDialog();
           } else if (e.key === 'Escape') {
@@ -466,8 +503,11 @@ export const lanWebCoreScripts = `function escapeHtml(str) {
       }
     });
 
-    authPassword.addEventListener('keyup', function(e) {
-      if (e.key === 'Enter') authSubmitBtn.click();
+    authPassword.addEventListener('keydown', function(e) {
+      if (isImeSafeEnter(e)) {
+        e.preventDefault();
+        authSubmitBtn.click();
+      }
     });
 
     logoutBtn.addEventListener('click', function() {

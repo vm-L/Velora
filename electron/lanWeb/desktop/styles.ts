@@ -137,8 +137,10 @@ export const lanDesktopStyles = `
       margin: 0;
       overflow-y: auto;
       padding: 18px 24px 84px;
+      scroll-padding-bottom: 84px;
       display: flex;
       flex-direction: column;
+      container: desktop-workspace / inline-size;
     }
 
     body.lan-desktop-mode .workspace-toolbar {
@@ -443,5 +445,35 @@ export const lanDesktopStyles = `
     body.lan-desktop-mode .mobile-only-dl-trigger,
     body.lan-desktop-mode .mobile-only-pan-paste {
       display: none !important;
+    }
+
+    @container desktop-workspace (max-width: 760px) {
+      .desktop-list-header,
+      .desktop-list-row {
+        grid-template-columns: 36px minmax(0, 1fr) 92px 188px;
+      }
+
+      .desktop-list-header .col-time,
+      .desktop-list-row .col-time {
+        display: none;
+      }
+    }
+
+    @container desktop-workspace (max-width: 580px) {
+      .desktop-list-header,
+      .desktop-list-row {
+        grid-template-columns: 36px minmax(0, 1fr) 180px;
+      }
+
+      .desktop-list-header .col-size,
+      .desktop-list-row .col-size {
+        display: none;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .desktop-sidebar {
+        width: 184px;
+      }
     }
 `;

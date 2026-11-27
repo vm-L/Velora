@@ -19,14 +19,14 @@ export const lanMobileMarkup = `<div id="app">
       </a>
 
       <div class="header-actions">
-        <button class="v-btn v-btn-icon" onclick="switchLanView('desktop')" title="切换桌面版">
+        <button class="v-btn v-btn-icon" onclick="switchLanView('desktop')" title="切换桌面版" aria-label="切换桌面版">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
             <line x1="8" y1="21" x2="16" y2="21"></line>
             <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
         </button>
-        <button id="theme-btn" class="v-btn v-btn-icon" title="切换主题">
+        <button id="theme-btn" class="v-btn v-btn-icon" title="切换主题" aria-label="切换主题">
           <svg id="theme-icon-light" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -42,7 +42,7 @@ export const lanMobileMarkup = `<div id="app">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <button id="logout-btn" class="v-btn v-btn-icon" style="display:none;" title="退出登录">
+        <button id="logout-btn" class="v-btn v-btn-icon" style="display:none;" title="退出登录" aria-label="退出登录">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
             <polyline points="16 17 21 12 16 7"></polyline>
@@ -60,20 +60,20 @@ export const lanMobileMarkup = `<div id="app">
         <!-- Mobile Compact Single-Row Toolbar + Collapsible Search Drawer -->
         <div class="workspace-toolbar mobile-compact-toolbar">
           <div class="mobile-toolbar-row">
-            <button id="nav-back-btn" class="v-btn v-btn-icon nav-back-btn" title="返回上一级" disabled onclick="navigateUp()">
+            <button id="nav-back-btn" class="v-btn v-btn-icon nav-back-btn" title="返回上一级" aria-label="返回上一级" disabled onclick="navigateUp()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="15 18 9 12 15 6"></polyline>
               </svg>
             </button>
             <div id="breadcrumbs" class="breadcrumb-container"></div>
             <div class="mobile-toolbar-actions">
-              <button id="mobile-search-toggle-btn" class="v-btn v-btn-icon" type="button" onclick="toggleMobileSearchDrawer()" title="搜索文件">
+              <button id="mobile-search-toggle-btn" class="v-btn v-btn-icon" type="button" onclick="toggleMobileSearchDrawer()" title="搜索文件" aria-label="搜索文件">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
               </button>
-              <button id="view-mode-btn" class="v-btn v-btn-icon" type="button" onclick="toggleViewMode()" title="切换网格视图">
+              <button id="view-mode-btn" class="v-btn v-btn-icon" type="button" onclick="toggleViewMode()" title="切换网格视图" aria-label="切换视图">
                 <svg id="view-icon-list" style="display:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="8" y1="6" x2="21" y2="6"></line>
                   <line x1="8" y1="12" x2="21" y2="12"></line>
@@ -89,14 +89,14 @@ export const lanMobileMarkup = `<div id="app">
                   <rect x="3" y="14" width="7" height="7"></rect>
                 </svg>
               </button>
-              <button id="mobile-sort-btn" class="v-btn v-btn-icon" type="button" onclick="openMobileSortSheet()" title="排序方式">
+              <button id="mobile-sort-btn" class="v-btn v-btn-icon" type="button" onclick="openMobileSortSheet()" title="排序方式" aria-label="排序方式">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 6h18"></path>
                   <path d="M6 12h12"></path>
                   <path d="M10 18h4"></path>
                 </svg>
               </button>
-              <button id="mobile-tools-more-btn" class="v-btn v-btn-icon" type="button" onclick="openMobileToolsSheet()" title="更多操作">
+              <button id="mobile-tools-more-btn" class="v-btn v-btn-icon" type="button" onclick="openMobileToolsSheet()" title="更多操作" aria-label="更多操作">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
                   <line x1="5" y1="12" x2="19" y2="12"></line>

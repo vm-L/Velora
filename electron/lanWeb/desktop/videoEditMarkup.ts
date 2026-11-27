@@ -15,14 +15,21 @@ export const lanDesktopVideoEditMarkup = `
           </div>
           <div class="desktop-d2-header-actions">
             <div class="trim-help-wrap">
-              <button class="v-btn v-btn-icon" type="button" title="快捷键说明" aria-label="快捷键说明">
+              <button
+                id="trim-shortcuts-btn"
+                class="v-btn v-btn-icon"
+                type="button"
+                popovertarget="trim-shortcuts-popover"
+                title="快捷键说明"
+                aria-label="快捷键说明"
+              >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
                   <line x1="12" y1="17" x2="12.01" y2="17"></line>
                 </svg>
               </button>
-              <div class="trim-shortcuts-popover">
+              <div id="trim-shortcuts-popover" class="trim-shortcuts-popover" popover="auto">
                 <div class="trim-popover-title">剪辑快捷键</div>
                 <div class="trim-shortcut-grid">
                   <span>播放 / 暂停 · 静音</span><span class="trim-keys"><kbd>Space</kbd><kbd>M</kbd></span>
@@ -36,7 +43,7 @@ export const lanDesktopVideoEditMarkup = `
                 </div>
               </div>
             </div>
-            <button class="v-btn v-btn-icon" type="button" onclick="closeVideoEditModal()" title="关闭">✕</button>
+            <button class="v-btn v-btn-icon" type="button" onclick="closeVideoEditModal()" title="关闭" aria-label="关闭">✕</button>
           </div>
         </div>
 
@@ -85,7 +92,7 @@ export const lanDesktopVideoEditMarkup = `
                 <div class="desktop-d2-ctrl-right">
                   <span id="trimmer-time-text" class="desktop-d2-timecode">00:00.0 / 00:00.0</span>
                   <button id="trim-speed-btn" class="v-btn v-btn-secondary desktop-speed-btn" type="button" onclick="toggleTrimmerSpeed()" title="切换倍速">1x</button>
-                  <button id="trim-mute-btn" class="v-btn v-btn-icon" type="button" onclick="toggleTrimmerMute()" title="静音切换 (M)">
+                  <button id="trim-mute-btn" class="v-btn v-btn-icon" type="button" onclick="toggleTrimmerMute()" title="静音切换 (M)" aria-label="静音切换">
                     <svg id="trim-icon-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
                     <svg id="trim-icon-unmuted" style="display:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
                   </button>
@@ -116,13 +123,13 @@ export const lanDesktopVideoEditMarkup = `
               </div>
               <input type="hidden" id="trim-save-mode" value="replace">
               <div id="trim-filename-wrap" style="display:none;">
-                <input type="text" id="trim-filename-input" class="v-input" placeholder="输入输出文件名" style="width:100%;">
+                <input type="text" id="trim-filename-input" class="v-input" placeholder="输入输出文件名" onkeydown="if(typeof isImeSafeEnter==='function'?isImeSafeEnter(event):(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)){event.preventDefault();submitVideoCut();}">
               </div>
               <div class="desktop-d2-export-footer">
                 <span id="trimmer-summary-display" class="desktop-d2-summary">保留 00:00.0</span>
                 <div style="display:flex; align-items:center; gap:8px;">
                   <button class="v-btn v-btn-secondary" type="button" onclick="closeVideoEditModal()">取消</button>
-                  <button class="v-btn v-btn-primary" type="button" onclick="submitVideoCut()">开始剪辑</button>
+                  <button id="trim-submit-btn" class="v-btn v-btn-primary" type="button" onclick="submitVideoCut()">开始剪辑</button>
                 </div>
               </div>
             </div>

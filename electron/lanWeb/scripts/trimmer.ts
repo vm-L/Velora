@@ -78,10 +78,15 @@ export const lanWebTrimmerScripts = `    // ====================================
       var video = document.getElementById('trimmer-video');
       var playIcon = document.getElementById('trim-play-icon');
       var pauseIcon = document.getElementById('trim-pause-icon');
-      if (!video || !playIcon || !pauseIcon) return;
-      var playing = !video.paused && !video.ended;
-      playIcon.style.display = playing ? 'none' : 'block';
-      pauseIcon.style.display = playing ? 'block' : 'none';
+      var mobileIndicator = document.getElementById('mobile-s3-play-indicator');
+      var playing = !!(video && !video.paused && !video.ended);
+      if (playIcon && pauseIcon) {
+        playIcon.style.display = playing ? 'none' : 'block';
+        pauseIcon.style.display = playing ? 'block' : 'none';
+      }
+      if (mobileIndicator && mobileIndicator.style) {
+        mobileIndicator.style.display = playing ? 'none' : 'flex';
+      }
     }
 
     function updateTrimmerSummary() {
@@ -450,7 +455,7 @@ export const lanWebTrimmerScripts = `    // ====================================
       if (seekIntervalTimer) { clearInterval(seekIntervalTimer); seekIntervalTimer = null; }
     };
 
-    window.startSeek = function(delta, e) {
+    function beginRepeatSeek(stepFn, e) {
       if (e) {
         if (e.type === 'touchstart') {
           if (e.cancelable) e.preventDefault();
@@ -460,12 +465,22 @@ export const lanWebTrimmerScripts = `    // ====================================
       }
       window.stopSeek();
       stopTrimSegmentPreview();
-      window.seekTrimmer(delta);
+      stepFn();
       seekHoldTimer = setTimeout(function() {
-        seekIntervalTimer = setInterval(function() {
-          window.seekTrimmer(delta);
-        }, 100);
+        seekIntervalTimer = setInterval(stepFn, 100);
       }, 200);
+    }
+
+    window.startSeek = function(delta, e) {
+      beginRepeatSeek(function() {
+        window.seekTrimmer(delta);
+      }, e);
+    };
+
+    window.startSnapSecondSeek = function(dir, e) {
+      beginRepeatSeek(function() {
+        window.seekTrimmerSnapSecond(dir);
+      }, e);
     };
 
     window.startDynamicSeek = function(dir, e) {
@@ -474,14 +489,9 @@ export const lanWebTrimmerScripts = `    // ====================================
         desktopActiveStepSpec = resolveDesktopStepByModifiers(e);
         updateDesktopStepButtonsUI();
       }
-      window.stopSeek();
-      stopTrimSegmentPreview();
-      window.seekTrimmer(dir * desktopActiveStepSpec.step);
-      seekHoldTimer = setTimeout(function() {
-        seekIntervalTimer = setInterval(function() {
-          window.seekTrimmer(dir * desktopActiveStepSpec.step);
-        }, 100);
-      }, 200);
+      beginRepeatSeek(function() {
+        window.seekTrimmer(dir * desktopActiveStepSpec.step);
+      }, e);
     };
 
     window.addEventListener('mouseup', window.stopSeek);
@@ -567,7 +577,7 @@ export const lanWebTrimmerScripts = `    // ====================================
       btn.innerText = (state.trimSpeed || 1) + 'x';
     }
 
-    // Mobile S3 3-Tier Switch: 粗略 1/5 m | 普通 5/10 s | 精细 0.1/1 s
+    // Mobile S3 3-Tier Switch: 粗略 1/5 m | 普通 1/10 s | 精细 0.1 s (整秒边界快跳 + ±0.1s)
     var MOBILE_TIER_CONFIGS = {
       coarse: [
         { label: '-5m', delta: -300 },
@@ -577,17 +587,27 @@ export const lanWebTrimmerScripts = `    // ====================================
       ],
       normal: [
         { label: '-10s', delta: -10 },
-        { label: '-5s', delta: -5 },
-        { label: '+5s', delta: 5 },
+        { label: '-1s', delta: -1 },
+        { label: '+1s', delta: 1 },
         { label: '+10s', delta: 10 }
       ],
       fine: [
-        { label: '-1s', delta: -1 },
+        { label: '上一秒', snapSecDir: -1 },
         { label: '-0.1s', delta: -0.1 },
         { label: '+0.1s', delta: 0.1 },
-        { label: '+1s', delta: 1 }
+        { label: '下一秒', snapSecDir: 1 }
       ]
     };
+
+    function computeSnapSecondTarget(currentSec, dir, duration) {
+      var cur = (typeof currentSec === 'number' && !isNaN(currentSec)) ? Math.max(0, currentSec) : 0;
+      var snappedTenths = Math.round(cur * 10);
+      var rawTarget = dir > 0
+        ? (Math.floor(snappedTenths / 10) + 1)
+        : (Math.ceil(snappedTenths / 10) - 1);
+      var dur = (typeof duration === 'number' && !isNaN(duration) && duration > 0) ? duration : 0;
+      return dur > 0 ? Math.max(0, Math.min(dur, rawTarget)) : Math.max(0, rawTarget);
+    }
 
     function renderMobileTierSteppers() {
       var container = document.getElementById('trim-steppers');
@@ -607,9 +627,12 @@ export const lanWebTrimmerScripts = `    // ====================================
       var html = '';
       for (var i = 0; i < cfgs.length; i++) {
         var c = cfgs[i];
+        var downCall = c.snapSecDir
+          ? ('startSnapSecondSeek(' + c.snapSecDir + ', event)')
+          : ('startSeek(' + c.delta + ', event)');
         html += '<button class="v-btn v-btn-secondary" type="button"' +
-          ' onmousedown="startSeek(' + c.delta + ', event)" onmouseup="stopSeek()" onmouseleave="stopSeek()"' +
-          ' ontouchstart="startSeek(' + c.delta + ', event)" ontouchend="stopSeek()" ontouchcancel="stopSeek()">' +
+          ' onmousedown="' + downCall + '" onmouseup="stopSeek()" onmouseleave="stopSeek()"' +
+          ' ontouchstart="' + downCall + '" ontouchend="stopSeek()" ontouchcancel="stopSeek()">' +
           c.label + '</button>';
       }
       container.innerHTML = html;
@@ -661,6 +684,16 @@ export const lanWebTrimmerScripts = `    // ====================================
         ? pendingSeekTime
         : (typeof video.currentTime === 'number' && !isNaN(video.currentTime) ? video.currentTime : 0);
       safeSeekTrimmerVideo(Math.max(0, Math.min(dur, current + delta)));
+    };
+
+    window.seekTrimmerSnapSecond = function(dir) {
+      var video = document.getElementById('trimmer-video');
+      if (!video) return;
+      var dur = state.trimDuration || (video.duration || 0) || 0;
+      var current = (pendingSeekTime !== null)
+        ? pendingSeekTime
+        : (typeof video.currentTime === 'number' && !isNaN(video.currentTime) ? video.currentTime : 0);
+      safeSeekTrimmerVideo(computeSnapSecondTarget(current, dir, dur));
     };
 
     function hasSegmentOverlap(idx, startVal, endVal) {
@@ -889,10 +922,10 @@ export const lanWebTrimmerScripts = `    // ====================================
           html += '<div class="mobile-seg-row' + (mSelected ? ' active' : '') + (!mseg.valid ? ' invalid' : '') + '" onclick="selectSegment(' + j + ')">' +
             '<span class="mobile-seg-label">#' + (j + 1) + ' · ' + rangeText + '</span>' +
             '<div class="mobile-seg-row-actions" onclick="event.stopPropagation()">' +
-              '<button class="v-btn v-btn-icon" type="button" ' + (j === 0 ? 'disabled' : '') + ' onclick="moveSegmentAt(' + j + ', -1)" title="上移">↑</button>' +
-              '<button class="v-btn v-btn-icon" type="button" ' + (j === state.trimSegments.length - 1 ? 'disabled' : '') + ' onclick="moveSegmentAt(' + j + ', 1)" title="下移">↓</button>' +
-              '<button class="v-btn v-btn-icon' + (mPreview ? ' active' : '') + '" type="button" onclick="togglePreviewTrimSegment(' + j + ')" title="试播">' + (mPreview ? '❚❚' : '▶') + '</button>' +
-              (!isSingle ? '<button class="v-btn v-btn-icon" type="button" onclick="removeTrimSegment(' + j + ')" title="删除">✕</button>' : '') +
+              '<button class="v-btn v-btn-icon" type="button" aria-label="上移片段" ' + (j === 0 ? 'disabled' : '') + ' onclick="moveSegmentAt(' + j + ', -1)" title="上移">↑</button>' +
+              '<button class="v-btn v-btn-icon" type="button" aria-label="下移片段" ' + (j === state.trimSegments.length - 1 ? 'disabled' : '') + ' onclick="moveSegmentAt(' + j + ', 1)" title="下移">↓</button>' +
+              '<button class="v-btn v-btn-icon' + (mPreview ? ' active' : '') + '" type="button" aria-label="试播片段" onclick="togglePreviewTrimSegment(' + j + ')" title="试播">' + (mPreview ? '❚❚' : '▶') + '</button>' +
+              (!isSingle ? '<button class="v-btn v-btn-icon mobile-seg-del-btn" type="button" aria-label="删除片段" onclick="removeTrimSegment(' + j + ')" title="删除">✕</button>' : '') +
             '</div>' +
           '</div>';
         }
@@ -921,18 +954,32 @@ export const lanWebTrimmerScripts = `    // ====================================
     window.setTrimSaveMode = function(mode) {
       var input = document.getElementById('trim-save-mode');
       if (input) input.value = mode;
-      toggleTrimSaveMode();
+      window.toggleTrimSaveMode();
     };
 
     window.toggleTrimSaveMode = function() {
       var mode = (document.getElementById('trim-save-mode') || {}).value || 'replace';
       var wrap = document.getElementById('trim-filename-wrap');
       if (wrap) wrap.style.display = mode === 'saveAs' ? 'flex' : 'none';
+      var replaceWarn = document.getElementById('trim-replace-warning');
+      if (replaceWarn) replaceWarn.style.display = mode === 'replace' ? 'flex' : 'none';
       var segmented = document.getElementById('trim-save-segmented');
       if (segmented) {
         var options = segmented.querySelectorAll('.segmented-option');
         for (var i = 0; i < options.length; i++) {
           options[i].classList.toggle('active', options[i].getAttribute('data-value') === mode);
+        }
+      }
+      if (!isLanDesktopTrimmer()) {
+        var submitBtn = document.getElementById('trim-submit-btn');
+        if (submitBtn) {
+          if (mode === 'replace') {
+            submitBtn.className = 'v-btn v-btn-danger-soft';
+            submitBtn.innerText = '确认覆盖';
+          } else {
+            submitBtn.className = 'v-btn v-btn-primary';
+            submitBtn.innerText = '开始剪辑';
+          }
         }
       }
     };
@@ -975,7 +1022,7 @@ export const lanWebTrimmerScripts = `    // ====================================
         if (!okInvalid) return;
       }
 
-      if (mode === 'replace') {
+      if (mode === 'replace' && isLanDesktopTrimmer()) {
         var okReplace = await window.showConfirm({
           title: '覆盖保存确认',
           message: '确定要覆盖保存原视频文件吗？',
@@ -983,8 +1030,10 @@ export const lanWebTrimmerScripts = `    // ====================================
           danger: true
         });
         if (!okReplace) return;
-        closeVideoEditModal();
       }
+
+      var submitBtn = document.getElementById('trim-submit-btn');
+      if (submitBtn) submitBtn.disabled = true;
 
       var taskId = 'cut_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
 
@@ -1003,15 +1052,38 @@ export const lanWebTrimmerScripts = `    // ====================================
         });
 
         if (res.success) {
-          closeVideoEditModal();
+          removeTrimDraft(state.currentTrimPath);
+          window.closeVideoEditModal();
           showToast(state.globalActiveTask ? '已加入全局任务队列（排队中）' : '剪辑任务已启动');
         } else {
           showToast(res.error || '剪辑发起失败', 3000);
         }
       } catch (err) {
         showToast('请求异常', 3000);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     };
+
+    // Popover fallback only for browsers without native Popover API
+    (function initTrimmerShortcutsPopoverFallback() {
+      if (typeof document === 'undefined' || !document.getElementById || typeof HTMLElement === 'undefined') return;
+      if ('popover' in HTMLElement.prototype) return;
+      var btn = document.getElementById('trim-shortcuts-btn');
+      var pop = document.getElementById('trim-shortcuts-popover');
+      if (!btn || !pop) return;
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (pop.classList) pop.classList.toggle('is-fallback-open');
+      });
+      document.addEventListener('click', function(e) {
+        if (pop.classList && pop.classList.contains('is-fallback-open')) {
+          if (!pop.contains(e.target) && e.target !== btn) {
+            pop.classList.remove('is-fallback-open');
+          }
+        }
+      });
+    })();
 
     // ==========================================
     // Desktop D2 Synchronized Keyboard Shortcuts & Live Modifier Stepper Indicator
@@ -1030,10 +1102,30 @@ export const lanWebTrimmerScripts = `    // ====================================
       var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
 
-      var confirmModal = document.getElementById('custom-confirm-modal');
-      if (confirmModal && confirmModal.style.display !== 'none') return;
+      var customDialogModal = document.getElementById('custom-dialog-modal');
+      if (customDialogModal && customDialogModal.style && customDialogModal.style.display !== 'none') return;
+      var actionModalEl = document.getElementById('action-modal');
+      if (actionModalEl && actionModalEl.style && actionModalEl.style.display !== 'none') return;
 
       if (e.key === 'Escape') {
+        var pop = document.getElementById('trim-shortcuts-popover');
+        if (pop) {
+          var popOpen = false;
+          try {
+            popOpen = (pop.matches && pop.matches(':popover-open')) || (pop.classList && pop.classList.contains('is-fallback-open'));
+          } catch (err) {
+            popOpen = !!(pop.classList && pop.classList.contains('is-fallback-open'));
+          }
+          if (popOpen) {
+            e.preventDefault();
+            if (typeof pop.hidePopover === 'function') {
+              try { pop.hidePopover(); } catch (err) {}
+            } else if (pop.classList) {
+              pop.classList.remove('is-fallback-open');
+            }
+            return;
+          }
+        }
         e.preventDefault();
         closeVideoEditModal();
         return;

@@ -932,13 +932,10 @@ export const lanWebPreviewAndSearchScripts = `    // 不支持在线预览的文
 
     if (searchInput) {
       searchInput.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' || e.keyCode === 13 || e.which === 13) {
-          e.preventDefault();
-          triggerSearch();
-        }
-      });
-      searchInput.addEventListener('keyup', function(e) {
-        if (e.key === 'Enter' || e.keyCode === 13 || e.which === 13) {
+        var isSafeEnter = typeof isImeSafeEnter === 'function'
+          ? isImeSafeEnter(e)
+          : !!(e && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229);
+        if (isSafeEnter) {
           e.preventDefault();
           triggerSearch();
         }

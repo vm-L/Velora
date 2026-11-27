@@ -19,13 +19,13 @@ export const lanDesktopMarkup = `<div id="app">
       </a>
 
       <div class="header-actions">
-        <button class="v-btn v-btn-icon" onclick="switchLanView('mobile')" title="切换移动版">
+        <button class="v-btn v-btn-icon" onclick="switchLanView('mobile')" title="切换移动版" aria-label="切换移动版">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
             <line x1="12" y1="18" x2="12.01" y2="18"></line>
           </svg>
         </button>
-        <button id="theme-btn" class="v-btn v-btn-icon" title="切换主题">
+        <button id="theme-btn" class="v-btn v-btn-icon" title="切换主题" aria-label="切换主题">
           <svg id="theme-icon-light" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -41,7 +41,7 @@ export const lanDesktopMarkup = `<div id="app">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <button id="logout-btn" class="v-btn v-btn-icon" style="display:none;" title="退出登录">
+        <button id="logout-btn" class="v-btn v-btn-icon" style="display:none;" title="退出登录" aria-label="退出登录">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
             <polyline points="16 17 21 12 16 7"></polyline>
@@ -89,7 +89,7 @@ export const lanDesktopMarkup = `<div id="app">
           <!-- Workspace Toolbar -->
           <div class="workspace-toolbar">
             <div class="toolbar-nav-group">
-              <button id="nav-back-btn" class="v-btn v-btn-icon nav-back-btn" title="返回上一级" disabled onclick="navigateUp()">
+              <button id="nav-back-btn" class="v-btn v-btn-icon nav-back-btn" title="返回上一级" aria-label="返回上一级" disabled onclick="navigateUp()">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="15 18 9 12 15 6"></polyline>
                 </svg>
@@ -121,7 +121,7 @@ export const lanDesktopMarkup = `<div id="app">
                 <option value="size-desc">按大小 (从大到小)</option>
                 <option value="size-asc">按大小 (从小到大)</option>
               </select>
-              <button id="view-mode-btn" class="v-btn v-btn-icon" onclick="toggleViewMode()" title="切换列表视图">
+              <button id="view-mode-btn" class="v-btn v-btn-icon" onclick="toggleViewMode()" title="切换列表视图" aria-label="切换视图">
                 <svg id="view-icon-list" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="8" y1="6" x2="21" y2="6"></line>
                   <line x1="8" y1="12" x2="21" y2="12"></line>

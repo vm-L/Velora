@@ -65,9 +65,15 @@ export const lanWebDesktopInteractionsScripts = `    // ========================
       var marqueeEl = document.getElementById('desktop-marquee-box');
       var mainContentEl = document.querySelector ? document.querySelector('.desktop-main-content') : null;
       var ctxTargetIdx = -1;
+      var ctxPrevFocusEl = null;
 
-      window.closeDesktopContextMenu = function() {
+      window.closeDesktopContextMenu = function(restoreFocus) {
+        var prev = ctxPrevFocusEl;
+        ctxPrevFocusEl = null;
         if (ctxMenuEl) ctxMenuEl.style.display = 'none';
+        if (restoreFocus && prev && typeof prev.focus === 'function') {
+          try { prev.focus({ preventScroll: true }); } catch (_err) { prev.focus(); }
+        }
       };
 
       function executeDesktopMenuAction(action) {
@@ -97,13 +103,18 @@ export const lanWebDesktopInteractionsScripts = `    // ========================
 
       function showDesktopContextMenuAt(clientX, clientY, menuItems) {
         if (!ctxMenuEl || !menuItems || menuItems.length === 0) return;
+        var activeEl = document.activeElement;
+        if (activeEl && (!ctxMenuEl.contains || !ctxMenuEl.contains(activeEl))) {
+          ctxPrevFocusEl = activeEl;
+        }
+        if (ctxMenuEl.setAttribute) ctxMenuEl.setAttribute('role', 'menu');
         var html = '';
         for (var i = 0; i < menuItems.length; i++) {
           var m = menuItems[i];
           if (m.type === 'divider') {
-            html += '<div class="desktop-ctx-divider"></div>';
+            html += '<div class="desktop-ctx-divider" role="separator"></div>';
           } else {
-            html += '<button type="button" class="desktop-ctx-item' + (m.danger ? ' is-danger' : '') + '" onclick="runDesktopContextMenuAction(\\'' + m.action + '\\')">' +
+            html += '<button type="button" role="menuitem" class="desktop-ctx-item' + (m.danger ? ' is-danger' : '') + '" onclick="runDesktopContextMenuAction(\\'' + m.action + '\\')">' +
               '<span>' + escapeHtml(m.label) + '</span>' +
               '</button>';
           }
@@ -118,6 +129,10 @@ export const lanWebDesktopInteractionsScripts = `    // ========================
         ctxMenuEl.style.left = x + 'px';
         ctxMenuEl.style.top = y + 'px';
         ctxMenuEl.style.visibility = 'visible';
+        var firstItem = ctxMenuEl.querySelector ? ctxMenuEl.querySelector('.desktop-ctx-item') : null;
+        if (firstItem && typeof firstItem.focus === 'function') {
+          try { firstItem.focus({ preventScroll: true }); } catch (_err) { firstItem.focus(); }
+        }
       }
 
       function hasAnyOpenLanModal() {
@@ -397,6 +412,34 @@ export const lanWebDesktopInteractionsScripts = `    // ========================
       // Desktop Files Workspace Keyboard Shortcuts
       window.addEventListener('keydown', function(e) {
         if (!isLanDesktopMode() || hasAnyOpenLanModal()) return;
+
+        if (ctxMenuEl && ctxMenuEl.style.display === 'flex') {
+          var menuBtns = ctxMenuEl.querySelectorAll ? Array.prototype.slice.call(ctxMenuEl.querySelectorAll('.desktop-ctx-item')) : [];
+          if (e.key === 'Escape' || e.key === 'Tab') {
+            e.preventDefault();
+            e.stopPropagation();
+            window.closeDesktopContextMenu(true);
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            if (menuBtns.length > 0) {
+              var curBtnIdx = menuBtns.indexOf(document.activeElement);
+              var nextBtnIdx = 0;
+              if (e.key === 'ArrowDown') nextBtnIdx = curBtnIdx < 0 ? 0 : (curBtnIdx + 1) % menuBtns.length;
+              else if (e.key === 'ArrowUp') nextBtnIdx = curBtnIdx <= 0 ? menuBtns.length - 1 : curBtnIdx - 1;
+              else if (e.key === 'End') nextBtnIdx = menuBtns.length - 1;
+              if (menuBtns[nextBtnIdx] && typeof menuBtns[nextBtnIdx].focus === 'function') {
+                menuBtns[nextBtnIdx].focus();
+              }
+            }
+            return;
+          }
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            return;
+          }
+        }
 
         var tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
         var isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);

@@ -8,14 +8,18 @@ export const lanWebMobileInteractionsScripts = `    // =========================
 
       window.closeOpenMobileSwipeRow = function() {
         if (!openSwipeWrap) return false;
-        var row = openSwipeWrap.querySelector('.mobile-list-row');
-        if (row) {
-          row.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
-          row.style.transform = 'translateX(0px)';
-        }
-        openSwipeWrap.classList.remove('is-swiped-open');
+        var wrap = openSwipeWrap;
+        var wasOpen = (wrap.scrollLeft || 0) > 8 || (wrap.classList && wrap.classList.contains('is-swiped-open'));
         openSwipeWrap = null;
-        return true;
+        if (wrap.classList) wrap.classList.remove('is-swiped-open');
+        if ((wrap.scrollLeft || 0) > 8) {
+          if (typeof wrap.scrollTo === 'function') {
+            try { wrap.scrollTo({ left: 0, behavior: 'smooth' }); } catch (_err) { wrap.scrollLeft = 0; }
+          } else {
+            wrap.scrollLeft = 0;
+          }
+        }
+        return wasOpen;
       };
 
       window.toggleMobileSearchDrawer = function(forceOpen) {
@@ -88,103 +92,32 @@ export const lanWebMobileInteractionsScripts = `    // =========================
 
       if (!document.addEventListener) return;
 
-      // Mobile list row horizontal left-swipe gesture (with iOS edge guard + axis lock)
-      var swipeActive = false;
-      var swipeLockedDir = '';
-      var swipeStartX = 0;
-      var swipeStartY = 0;
-      var swipeBaseX = 0;
-      var swipeCurrentX = 0;
-      var swipeWrapEl = null;
-      var swipeRowEl = null;
-      var swipeMaxReveal = 0;
-
-      document.addEventListener('touchstart', function(e) {
-        if (!isLanMobileMode() || state.viewMode !== 'list' || state.selectedPaths.size > 0) return;
-        if (!e.touches || e.touches.length !== 1) return;
-        var t = e.touches[0];
-        if (t.clientX < 24) return;
-
-        var row = e.target && e.target.closest ? e.target.closest('.mobile-list-row') : null;
-        if (!row) {
-          if (!e.target || !e.target.closest || !e.target.closest('.mobile-swipe-actions')) {
+      // Mobile list row horizontal Scroll Snap state sync (no manual touchmove transform)
+      document.addEventListener('scroll', function(e) {
+        var el = e && e.target;
+        if (!el || !el.classList || !el.classList.contains('mobile-list-row-wrap')) return;
+        if ((el.scrollLeft || 0) > 8) {
+          if (openSwipeWrap && openSwipeWrap !== el) {
             window.closeOpenMobileSwipeRow();
           }
-          return;
-        }
-        if (e.target && e.target.closest && e.target.closest('.mobile-row-more-btn, .mobile-row-check')) return;
-
-        var wrap = row.parentElement;
-        var actionsEl = wrap ? wrap.querySelector('.mobile-swipe-actions') : null;
-        if (!wrap || !actionsEl) return;
-
-        if (openSwipeWrap && openSwipeWrap !== wrap) {
-          window.closeOpenMobileSwipeRow();
-        }
-
-        swipeActive = true;
-        swipeLockedDir = '';
-        swipeStartX = t.clientX;
-        swipeStartY = t.clientY;
-        swipeWrapEl = wrap;
-        swipeRowEl = row;
-        swipeMaxReveal = actionsEl.offsetWidth || 128;
-        swipeBaseX = (openSwipeWrap === wrap) ? -swipeMaxReveal : 0;
-        swipeCurrentX = swipeBaseX;
-        row.style.transition = 'none';
-      }, { passive: true });
-
-      document.addEventListener('touchmove', function(e) {
-        if (!swipeActive || !swipeRowEl || !e.touches || e.touches.length !== 1) return;
-        var dx = e.touches[0].clientX - swipeStartX;
-        var dy = e.touches[0].clientY - swipeStartY;
-
-        if (!swipeLockedDir) {
-          if (Math.hypot(dx, dy) < 8) return;
-          if (Math.abs(dy) >= Math.abs(dx)) {
-            swipeActive = false;
-            swipeRowEl.style.transition = '';
-            swipeRowEl = null;
-            swipeWrapEl = null;
-            return;
-          }
-          swipeLockedDir = 'x';
-          if (typeof window.cancelActiveCardTouch === 'function') {
-            window.cancelActiveCardTouch();
-          }
-        }
-
-        if (swipeLockedDir === 'x') {
-          if (e.cancelable) e.preventDefault();
-          var nextX = Math.max(-swipeMaxReveal, Math.min(0, swipeBaseX + dx));
-          swipeCurrentX = nextX;
-          swipeRowEl.style.transform = 'translateX(' + nextX + 'px)';
-        }
-      }, { passive: false });
-
-      var endRowSwipe = function() {
-        if (!swipeActive || !swipeRowEl) return;
-        var row = swipeRowEl;
-        var wrap = swipeWrapEl;
-        var shouldOpen = swipeLockedDir === 'x' && (-swipeCurrentX >= swipeMaxReveal * 0.42);
-        row.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
-        if (shouldOpen) {
-          row.style.transform = 'translateX(' + (-swipeMaxReveal) + 'px)';
-          if (wrap) wrap.classList.add('is-swiped-open');
-          openSwipeWrap = wrap;
+          openSwipeWrap = el;
+          el.classList.add('is-swiped-open');
         } else {
-          row.style.transform = 'translateX(0px)';
-          if (wrap) wrap.classList.remove('is-swiped-open');
-          if (openSwipeWrap === wrap) openSwipeWrap = null;
+          el.classList.remove('is-swiped-open');
+          if (openSwipeWrap === el) openSwipeWrap = null;
         }
-        swipeActive = false;
-        swipeLockedDir = '';
-        swipeRowEl = null;
-        swipeWrapEl = null;
-      };
+      }, { passive: true, capture: true });
 
-      document.addEventListener('touchend', endRowSwipe, { passive: true });
-      document.addEventListener('touchcancel', endRowSwipe, { passive: true });
+      document.addEventListener('click', function(e) {
+        if (!openSwipeWrap) return;
+        var target = e && e.target;
+        if (target && target.closest) {
+          if (target.closest('.mobile-swipe-actions')) return;
+          if (target.closest('.mobile-list-row') && !target.closest('.mobile-row-more-btn, .mobile-row-check')) return;
+        }
+        window.closeOpenMobileSwipeRow();
+      }, { capture: true });
+
       window.addEventListener('scroll', window.closeOpenMobileSwipeRow, { passive: true });
 
       // Bottom Sheet Pull-Down-to-Dismiss Gesture for Mobile Modals

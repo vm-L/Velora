@@ -87,7 +87,6 @@ export const lanWebWorkspaceStyles = `    /* Main Container */
       align-items: center;
       justify-content: center;
       transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      outline: none;
     }
 
     .nav-back-btn:hover:not(:disabled) {
@@ -224,12 +223,14 @@ export const lanWebWorkspaceStyles = `    /* Main Container */
       border-radius: 6px;
       padding: 0 10px;
       font-size: 12px;
-      cursor: pointer;
       outline: none;
-      transition: border-color 0.2s;
+      cursor: pointer;
+      transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .sort-select:focus {
-      border-color: var(--color-accent);
+    .sort-select:focus,
+    .sort-select:focus-visible {
+      outline: none;
+      border-color: var(--text-secondary);
     }
 `;

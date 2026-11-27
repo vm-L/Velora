@@ -17,12 +17,14 @@ function buildLanDocument(options: {
   markup: string;
 }): string {
   return `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>${options.title}</title>
   <link rel="icon" type="image/png" href="/icon.png">
+  <script>(function(){try{var t=localStorage.getItem('velora_theme');if(!t&&window.matchMedia){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}}catch(e){}})();</script>
   <style>
 ${lanWebStyles}
 ${lanWebRemoteStyles}
