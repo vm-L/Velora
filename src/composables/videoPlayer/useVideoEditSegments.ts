@@ -10,15 +10,34 @@ export interface UseVideoEditSegmentsOptions {
   localDiskPath: ComputedRef<string | null>;
   videoTitle: ComputedRef<string>;
   releaseVideoMedia: () => void;
+  seekTo?: (target: number) => void;
+  getCurrentTime?: () => number;
 }
 
 /**
  * 本地视频多区间剪辑打点、选段预览及异步队列导出控制
  */
 export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
-  const { videoRef, currentTime, duration, localDiskPath, videoTitle, releaseVideoMedia } = options;
+  const { videoRef, currentTime, duration, localDiskPath, videoTitle, releaseVideoMedia, seekTo, getCurrentTime } = options;
   const { enqueueTask, enqueueGifTask } = useVideoEditQueue();
   const { showMessage } = useMessage();
+
+  const resolveEffectiveCurrentTime = () => {
+    if (getCurrentTime) return getCurrentTime();
+    if (videoRef.value && !videoRef.value.seeking) return videoRef.value.currentTime;
+    return currentTime.value;
+  };
+
+  const applySeek = (target: number) => {
+    if (seekTo) {
+      seekTo(target);
+      return;
+    }
+    if (videoRef.value) {
+      videoRef.value.currentTime = target;
+      currentTime.value = target;
+    }
+  };
 
   const editSegments = ref<EditSegment[]>([]);
   const activeSegmentIndex = ref(0);
@@ -69,10 +88,7 @@ export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
     if (idx >= 0 && idx < editSegments.value.length) {
       activeSegmentIndex.value = idx;
       const seg = editSegments.value[idx];
-      if (videoRef.value) {
-        videoRef.value.currentTime = seg.start;
-        currentTime.value = seg.start;
-      }
+      applySeek(seg.start);
     }
   };
 
@@ -80,7 +96,7 @@ export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
     if (editSegments.value.length === 0) return;
     const seg = editSegments.value[activeSegmentIndex.value];
     if (!seg) return;
-    const cur = Number((videoRef.value?.currentTime ?? currentTime.value).toFixed(2));
+    const cur = Number(resolveEffectiveCurrentTime().toFixed(2));
     const maxDur = duration.value > 0 ? duration.value : (videoRef.value?.duration || 0);
 
     if (cur >= seg.end) {
@@ -96,7 +112,7 @@ export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
     if (editSegments.value.length === 0) return;
     const seg = editSegments.value[activeSegmentIndex.value];
     if (!seg) return;
-    const cur = Number((videoRef.value?.currentTime ?? currentTime.value).toFixed(2));
+    const cur = Number(resolveEffectiveCurrentTime().toFixed(2));
 
     if (cur <= seg.start) {
       seg.end = cur;
@@ -107,7 +123,7 @@ export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
   };
 
   const addSegment = () => {
-    const cur = Number((videoRef.value?.currentTime ?? currentTime.value).toFixed(2));
+    const cur = Number(resolveEffectiveCurrentTime().toFixed(2));
     const maxDur = duration.value > 0 ? duration.value : (videoRef.value?.duration || 0);
 
     let newStart = cur;
@@ -177,18 +193,16 @@ export function useVideoEditSegments(options: UseVideoEditSegmentsOptions) {
   const seekToSegmentStart = () => {
     if (editSegments.value.length === 0) return;
     const seg = editSegments.value[activeSegmentIndex.value];
-    if (seg && videoRef.value) {
-      videoRef.value.currentTime = seg.start;
-      currentTime.value = seg.start;
+    if (seg) {
+      applySeek(seg.start);
     }
   };
 
   const seekToSegmentEnd = () => {
     if (editSegments.value.length === 0) return;
     const seg = editSegments.value[activeSegmentIndex.value];
-    if (seg && videoRef.value) {
-      videoRef.value.currentTime = seg.end;
-      currentTime.value = seg.end;
+    if (seg) {
+      applySeek(seg.end);
     }
   };
 

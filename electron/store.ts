@@ -1,5 +1,6 @@
 import { ipcMain, app } from 'electron'
 import { saveRuleCacheFileSync } from './adblock'
+import { isSecondaryInstanceProcess } from './main/singleInstance'
 import {
   DEFAULT_VIDEO_COMPRESS_SPEED_LIMIT,
   normalizeVideoCompressSpeedLimit
@@ -15,6 +16,10 @@ class StoreManager {
   private flushTimer: NodeJS.Timeout | null = null
 
   constructor() {
+    if (isSecondaryInstanceProcess()) {
+      this.initPromise = Promise.resolve()
+      return
+    }
     this.initPromise = this.init()
   }
 

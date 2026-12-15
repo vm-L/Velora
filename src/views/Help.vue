@@ -207,6 +207,16 @@
               <span class="desc-detail">删除当前选中的剪辑区间</span>
             </div>
           </div>
+
+          <div class="shortcut-item">
+            <div class="shortcut-keys">
+              <kbd class="v-kbd">Tab</kbd>
+            </div>
+            <div class="shortcut-desc">
+              <span class="desc-name">切换导出模式</span>
+              <span class="desc-detail">在覆盖保存与另存为模式之间快速切换</span>
+            </div>
+          </div>
         </div>
       </div>
 

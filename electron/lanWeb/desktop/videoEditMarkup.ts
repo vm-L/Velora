@@ -40,6 +40,7 @@ export const lanDesktopVideoEditMarkup = `
                   <span>设起点 / 设终点 / 新增</span><span class="trim-keys"><kbd>Z</kbd><kbd>C</kbd><kbd>X</kbd></span>
                   <span>跳起点 / 跳终点 / 试播</span><span class="trim-keys"><kbd>A</kbd><kbd>D</kbd><kbd>S</kbd></span>
                   <span>切换片段 / 删除片段</span><span class="trim-keys"><kbd>Q</kbd><kbd>E</kbd><kbd>W</kbd></span>
+                  <span>切换导出模式</span><span class="trim-keys"><kbd>Tab</kbd></span>
                 </div>
               </div>
             </div>

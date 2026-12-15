@@ -28,6 +28,7 @@
                   <span>设起点 / 设终点 / 新增</span><span class="keys"><kbd>Z</kbd><kbd>C</kbd><kbd>X</kbd></span>
                   <span>跳起点 / 跳终点 / 试播</span><span class="keys"><kbd>A</kbd><kbd>D</kbd><kbd>S</kbd></span>
                   <span>切换片段 / 删除片段</span><span class="keys"><kbd>Q</kbd><kbd>E</kbd><kbd>W</kbd></span>
+                  <span>切换导出模式</span><span class="keys"><kbd>Tab</kbd></span>
                 </div>
               </div>
             </div>
@@ -47,6 +48,7 @@
                 playsinline
                 @loadedmetadata="onLoadedMetadata"
                 @timeupdate="onTimeUpdate"
+                @seeked="onSeeked"
                 @play="isPlaying = true"
                 @pause="isPlaying = false"
                 @ended="onEnded"
@@ -79,9 +81,6 @@
                       left: (Math.max(0, seg.start) / duration * 100) + '%',
                       width: (Math.max(0.2, seg.end - seg.start) / duration * 100) + '%'
                     }"
-                    @pointerdown.stop
-                    @click.stop="selectSegment(idx)"
-                    :title="`片段 #${idx + 1}: ${formatTime(seg.start)} - ${formatTime(seg.end)}`"
                   ></div>
                 </template>
                 <div class="timeline-playhead" :style="{ left: progressPercent + '%' }"></div>
@@ -311,7 +310,7 @@ const playbackRate = ref(1);
 const currentTime = ref(0);
 const duration = ref(0);
 
-const saveMode = ref<'replace' | 'saveAs'>('saveAs');
+const saveMode = ref<'replace' | 'saveAs'>('replace');
 const customFilename = ref('');
 const saveModeOptions = [
   { label: '覆盖保存', value: 'replace' },
@@ -322,6 +321,117 @@ const activeStepSpec = ref<StepModifierSpec>({ step: 1, label: '1s', modifier: '
 let holdTimer: number | null = null;
 let holdInterval: number | null = null;
 let isTrackDragging = false;
+
+// 串行化 Seek 队列：避免在上一帧尚未解码完成时反复覆写 video.currentTime 触发解码管线卡死
+const SEEK_COALESCE_MS = 50;
+const SEEK_WATCHDOG_MS = 2500;
+let pendingSeekTime: number | null = null;
+let isSeekingInFlight = false;
+let seekCoalesceTimer: number | null = null;
+let seekWatchdogTimer: number | null = null;
+
+const clearSeekQueue = () => {
+  if (seekCoalesceTimer !== null) {
+    clearTimeout(seekCoalesceTimer);
+    seekCoalesceTimer = null;
+  }
+  if (seekWatchdogTimer !== null) {
+    clearTimeout(seekWatchdogTimer);
+    seekWatchdogTimer = null;
+  }
+  pendingSeekTime = null;
+  isSeekingInFlight = false;
+};
+
+const commitSeekToVideo = (target: number) => {
+  const vid = videoRef.value;
+  if (!vid || vid.readyState === 0) return;
+
+  if (Math.abs(vid.currentTime - target) < 0.005 && !vid.seeking) {
+    isSeekingInFlight = false;
+    if (seekWatchdogTimer !== null) {
+      clearTimeout(seekWatchdogTimer);
+      seekWatchdogTimer = null;
+    }
+    currentTime.value = target;
+    return;
+  }
+
+  isSeekingInFlight = true;
+  if (seekWatchdogTimer !== null) {
+    clearTimeout(seekWatchdogTimer);
+  }
+  seekWatchdogTimer = window.setTimeout(() => {
+    seekWatchdogTimer = null;
+    isSeekingInFlight = false;
+    flushPendingSeek(true);
+  }, SEEK_WATCHDOG_MS);
+
+  vid.currentTime = target;
+};
+
+const flushPendingSeek = (force = false) => {
+  if (seekCoalesceTimer !== null) {
+    clearTimeout(seekCoalesceTimer);
+    seekCoalesceTimer = null;
+  }
+  if (pendingSeekTime === null) return;
+  const vid = videoRef.value;
+  if (!vid) {
+    pendingSeekTime = null;
+    return;
+  }
+  if (!force && (isSeekingInFlight || vid.seeking)) {
+    return;
+  }
+  const target = pendingSeekTime;
+  pendingSeekTime = null;
+  commitSeekToVideo(target);
+};
+
+const seekTo = (target: number, options?: { immediate?: boolean }) => {
+  const vid = videoRef.value;
+  if (!vid) return;
+  const maxDur = duration.value > 0 ? duration.value : (vid.duration || 0);
+  if (!isFinite(maxDur) || maxDur <= 0) return;
+
+  const clamped = Math.max(0, Math.min(maxDur, target));
+  currentTime.value = clamped;
+  pendingSeekTime = clamped;
+
+  if (isSeekingInFlight || vid.seeking) {
+    return;
+  }
+
+  const immediate = options?.immediate ?? true;
+  if (immediate) {
+    flushPendingSeek();
+  } else if (seekCoalesceTimer === null) {
+    seekCoalesceTimer = window.setTimeout(() => {
+      seekCoalesceTimer = null;
+      flushPendingSeek();
+    }, SEEK_COALESCE_MS);
+  }
+};
+
+const getEffectiveCurrentTime = () => {
+  if (pendingSeekTime !== null) return pendingSeekTime;
+  const vid = videoRef.value;
+  if (isSeekingInFlight || vid?.seeking) return currentTime.value;
+  return vid ? vid.currentTime : currentTime.value;
+};
+
+const stopHoldSeek = () => {
+  if (holdTimer !== null) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+  if (holdInterval !== null) {
+    clearInterval(holdInterval);
+    holdInterval = null;
+  }
+  flushPendingSeek();
+};
 
 const displayTitle = computed(() => {
   if (props.title) return props.title;
@@ -341,6 +451,8 @@ const progressPercent = computed(() => {
 
 const releaseVideoMedia = () => {
   stopHoldSeek();
+  clearSeekQueue();
+  isTrackDragging = false;
   const vid = videoRef.value;
   if (vid) {
     try {
@@ -382,7 +494,9 @@ const {
   duration,
   localDiskPath,
   videoTitle: displayTitle,
-  releaseVideoMedia
+  releaseVideoMedia,
+  seekTo: (target) => seekTo(target, { immediate: true }),
+  getCurrentTime: getEffectiveCurrentTime
 });
 
 const activeSegment = computed(() => editSegments.value[activeSegmentIndex.value] || null);
@@ -426,6 +540,9 @@ const loadSourceVideo = async () => {
 };
 
 const initWorkbench = () => {
+  stopHoldSeek();
+  clearSeekQueue();
+  isTrackDragging = false;
   currentTime.value = 0;
   duration.value = 0;
   isPlaying.value = false;
@@ -439,7 +556,7 @@ const initWorkbench = () => {
   const base = dotIdx > 0 ? fileName.slice(0, dotIdx) : fileName;
   const ext = dotIdx > 0 ? fileName.slice(dotIdx) : '.mp4';
   customFilename.value = `${base}_cut${ext}`;
-  saveMode.value = 'saveAs';
+  saveMode.value = 'replace';
 
   void loadSourceVideo();
 };
@@ -477,9 +594,25 @@ const onVideoError = (e: Event) => {
 
 const onTimeUpdate = () => {
   const vid = videoRef.value;
-  if (!vid || isTrackDragging) return;
+  if (!vid || isTrackDragging || isSeekingInFlight || vid.seeking || pendingSeekTime !== null) return;
   currentTime.value = vid.currentTime || 0;
   checkSegmentPlaybackEnd(currentTime.value);
+};
+
+const onSeeked = () => {
+  isSeekingInFlight = false;
+  if (seekWatchdogTimer !== null) {
+    clearTimeout(seekWatchdogTimer);
+    seekWatchdogTimer = null;
+  }
+  if (pendingSeekTime !== null) {
+    flushPendingSeek();
+    return;
+  }
+  const vid = videoRef.value;
+  if (vid && !isTrackDragging) {
+    currentTime.value = vid.currentTime || 0;
+  }
 };
 
 const onEnded = () => {
@@ -491,6 +624,9 @@ const togglePlay = () => {
   const vid = videoRef.value;
   if (!vid) return;
   stopSegmentPlaying();
+  if (pendingSeekTime !== null) {
+    flushPendingSeek(true);
+  }
   if (vid.paused || vid.ended) {
     vid.play().catch(() => {});
   } else {
@@ -498,51 +634,31 @@ const togglePlay = () => {
   }
 };
 
-const seekTo = (target: number) => {
-  const vid = videoRef.value;
-  if (!vid) return;
-  const maxDur = duration.value > 0 ? duration.value : (vid.duration || 0);
-  if (!isFinite(maxDur) || maxDur <= 0) return;
-  const clamped = Math.max(0, Math.min(maxDur, target));
-  vid.currentTime = clamped;
-  currentTime.value = clamped;
-};
-
-const seekBy = (delta: number) => {
+const seekBy = (delta: number, immediate = true) => {
   stopSegmentPlaying();
-  const base = videoRef.value ? videoRef.value.currentTime : currentTime.value;
-  seekTo(base + delta);
+  const base = getEffectiveCurrentTime();
+  seekTo(base + delta, { immediate });
 };
 
 const startHoldSeek = (dir: -1 | 1, e: MouseEvent) => {
   if (e.button !== 0) return;
   stopHoldSeek();
   const step = activeStepSpec.value.step;
-  seekBy(dir * step);
+  seekBy(dir * step, true);
   holdTimer = window.setTimeout(() => {
     holdInterval = window.setInterval(() => {
-      seekBy(dir * activeStepSpec.value.step);
+      seekBy(dir * activeStepSpec.value.step, false);
     }, 100);
   }, 200);
 };
 
-const stopHoldSeek = () => {
-  if (holdTimer !== null) {
-    clearTimeout(holdTimer);
-    holdTimer = null;
-  }
-  if (holdInterval !== null) {
-    clearInterval(holdInterval);
-    holdInterval = null;
-  }
-};
-
-const seekFromPointer = (clientX: number) => {
+const seekFromPointer = (clientX: number, immediate = true) => {
   const track = trackRef.value;
   if (!track || duration.value <= 0) return;
   const rect = track.getBoundingClientRect();
+  if (rect.width <= 0) return;
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  seekTo(ratio * duration.value);
+  seekTo(ratio * duration.value, { immediate });
 };
 
 const onTrackPointerDown = (e: PointerEvent) => {
@@ -552,12 +668,12 @@ const onTrackPointerDown = (e: PointerEvent) => {
   try {
     trackRef.value?.setPointerCapture(e.pointerId);
   } catch {}
-  seekFromPointer(e.clientX);
+  seekFromPointer(e.clientX, true);
 };
 
 const onTrackPointerMove = (e: PointerEvent) => {
   if (!isTrackDragging) return;
-  seekFromPointer(e.clientX);
+  seekFromPointer(e.clientX, false);
 };
 
 const onTrackPointerUp = (e: PointerEvent) => {
@@ -566,6 +682,7 @@ const onTrackPointerUp = (e: PointerEvent) => {
   try {
     trackRef.value?.releasePointerCapture(e.pointerId);
   } catch {}
+  flushPendingSeek();
 };
 
 const SPEED_OPTIONS = [1, 1.5, 2, 3];
@@ -579,6 +696,10 @@ const cycleSpeed = () => {
 const toggleMute = () => {
   isMuted.value = !isMuted.value;
   if (videoRef.value) videoRef.value.muted = isMuted.value;
+};
+
+const toggleSaveMode = () => {
+  saveMode.value = saveMode.value === 'replace' ? 'saveAs' : 'replace';
 };
 
 const onTimeInputCommit = (idx: number, field: 'start' | 'end', raw: string) => {
@@ -665,6 +786,7 @@ const syncPointerModifiers = (e: MouseEvent | PointerEvent) => {
 
 const resetModifierState = () => {
   activeStepSpec.value = { step: 1, label: '1s', modifier: '' };
+  stopHoldSeek();
 };
 
 const handleVisibilityChange = () => {
@@ -699,13 +821,13 @@ const handleKeydown = (e: KeyboardEvent) => {
 
   if (e.key === 'ArrowLeft' || e.code === 'ArrowLeft') {
     e.preventDefault();
-    seekBy(-resolveStepByModifiers(e).step);
+    seekBy(-resolveStepByModifiers(e).step, !e.repeat);
     return;
   }
 
   if (e.key === 'ArrowRight' || e.code === 'ArrowRight') {
     e.preventDefault();
-    seekBy(resolveStepByModifiers(e).step);
+    seekBy(resolveStepByModifiers(e).step, !e.repeat);
     return;
   }
 
@@ -741,12 +863,18 @@ const handleKeydown = (e: KeyboardEvent) => {
   } else if (key === 'w') {
     e.preventDefault();
     removeSegment(activeSegmentIndex.value);
+  } else if (key === 'tab') {
+    e.preventDefault();
+    toggleSaveMode();
   }
 };
 
 const handleKeyup = (e: KeyboardEvent) => {
   if (!props.visible) return;
   syncModifierState(e);
+  if (e.key === 'ArrowLeft' || e.code === 'ArrowLeft' || e.key === 'ArrowRight' || e.code === 'ArrowRight') {
+    flushPendingSeek();
+  }
 };
 
 onMounted(() => {
@@ -963,6 +1091,11 @@ onUnmounted(() => {
   overflow: hidden;
   user-select: none;
   touch-action: none;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--border-color));
+  }
 }
 
 .timeline-progress-fill {
@@ -981,7 +1114,7 @@ onUnmounted(() => {
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   border: 1px solid var(--text-tertiary);
-  cursor: pointer;
+  pointer-events: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 
   &.is-active {

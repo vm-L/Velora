@@ -4,6 +4,9 @@ import path from 'path';
 import { logger } from '../logger';
 import type { ActiveStreamEntry, LanRouteContext } from './types';
 
+// 开放区间 Range (bytes=start-) 单次 206 响应上限 4 MiB，避免频繁拖拽进度导致长连接堆积
+const MAX_OPEN_RANGE_BYTES = 4 * 1024 * 1024;
+
 function resolveStreamMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase().replace(/^\./, '');
   if (ext === 'mp4') return 'video/mp4';
@@ -35,9 +38,14 @@ function pipeTrackedStream(
 ) {
   const streamEntry: ActiveStreamEntry = { filePath, fileStream, res };
   ctx.registerActiveStream(streamEntry);
+  let cleaned = false;
   const cleanUpStream = () => {
+    if (cleaned) return;
+    cleaned = true;
     ctx.unregisterActiveStream(streamEntry);
-    try { fileStream.destroy(); } catch {}
+    try {
+      if (!fileStream.destroyed) fileStream.destroy();
+    } catch {}
   };
 
   if (errorLabel) {
@@ -47,13 +55,17 @@ function pipeTrackedStream(
       if (!res.headersSent) {
         res.writeHead(500);
       }
-      res.end();
+      if (!res.writableEnded) {
+        res.end();
+      }
     });
   } else {
     fileStream.on('error', cleanUpStream);
   }
 
   req.on('close', cleanUpStream);
+  req.on('aborted', cleanUpStream);
+  res.on('close', cleanUpStream);
   res.on('finish', cleanUpStream);
   fileStream.on('close', () => ctx.unregisterActiveStream(streamEntry));
   return fileStream.pipe(res);
@@ -95,6 +107,7 @@ export async function handleStreamRoutes(
     const stat = await fs.promises.stat(filePath);
     const rangeHeader = req.headers['range'];
     const contentType = resolveStreamMimeType(filePath);
+    const isHeadRequest = req.method === 'HEAD';
 
     const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
     const lastModified = stat.mtime.toUTCString();
@@ -104,7 +117,7 @@ export async function handleStreamRoutes(
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', contentType);
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'no-cache, private');
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('ETag', etag);
     res.setHeader('Last-Modified', lastModified);
     res.setHeader('Connection', 'keep-alive');
@@ -135,7 +148,7 @@ export async function handleStreamRoutes(
         start = Math.max(0, stat.size - end);
         end = stat.size - 1;
       } else if (isNaN(end)) {
-        end = stat.size - 1;
+        end = Math.min(start + MAX_OPEN_RANGE_BYTES - 1, stat.size - 1);
       }
 
       if (start >= stat.size || start < 0 || end < start) {
@@ -160,6 +173,11 @@ export async function handleStreamRoutes(
         'Connection': 'keep-alive'
       });
 
+      if (isHeadRequest) {
+        res.end();
+        return true;
+      }
+
       const fileStream = fs.createReadStream(filePath, { start, end });
       pipeTrackedStream(filePath, fileStream, req, res, ctx, 'Stream pipe error');
       return true;
@@ -170,6 +188,10 @@ export async function handleStreamRoutes(
         'Access-Control-Allow-Origin': '*',
         'Accept-Ranges': 'bytes'
       });
+      if (isHeadRequest) {
+        res.end();
+        return true;
+      }
       const fileStream = fs.createReadStream(filePath);
       pipeTrackedStream(filePath, fileStream, req, res, ctx, 'Full stream error');
       return true;

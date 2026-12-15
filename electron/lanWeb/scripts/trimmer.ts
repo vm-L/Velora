@@ -1183,6 +1183,10 @@ export const lanWebTrimmerScripts = `    // ====================================
       } else if (key === 'w') {
         e.preventDefault();
         removeTrimSegment(state.selectedSegmentIndex);
+      } else if (key === 'tab') {
+        e.preventDefault();
+        var curMode = (document.getElementById('trim-save-mode') || {}).value || 'replace';
+        window.setTrimSaveMode(curMode === 'replace' ? 'saveAs' : 'replace');
       }
     });
 

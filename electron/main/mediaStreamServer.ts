@@ -24,6 +24,9 @@ const panPreviewRegistry = new Map<string, PanPreviewEntry>()
 
 const mediaServerToken = crypto.randomBytes(24).toString('hex')
 const SENSITIVE_STREAM_EXTS = new Set(['.json', '.enc', '.log', '.env', '.db', '.sqlite', '.sqlite3', '.key', '.pem', '.crt', '.pfx'])
+// 开放区间 Range (bytes=start-) 单次 206 响应上限 4 MiB：
+// 避免高频 seek 时反复中断 GB 级 Keep-Alive 响应导致 Chromium 6 连接池耗尽与句柄堆积
+const MAX_OPEN_RANGE_BYTES = 4 * 1024 * 1024
 
 let streamServerPort = 0
 let mediaServerStarted = false
@@ -34,6 +37,47 @@ export function getStreamServerPort(): number {
 
 export function getMediaServerToken(): string {
   return mediaServerToken
+}
+
+export function getActiveMediaStreamCount(): number {
+  return activeMediaStreams.size
+}
+
+function pipeLocalFileStream(
+  filePath: string,
+  fileStream: fs.ReadStream,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  errorLabel: string
+): void {
+  const streamEntry: ActiveMediaStream = { filePath, fileStream, res }
+  activeMediaStreams.add(streamEntry)
+  let cleaned = false
+  const cleanUpStream = () => {
+    if (cleaned) return
+    cleaned = true
+    activeMediaStreams.delete(streamEntry)
+    try {
+      if (!fileStream.destroyed) fileStream.destroy()
+    } catch {}
+  }
+
+  fileStream.on('error', (err) => {
+    logger.warn('Protocol', `${errorLabel}: ${err.message}`)
+    cleanUpStream()
+    if (!res.headersSent) {
+      res.writeHead(500)
+    }
+    if (!res.writableEnded) {
+      res.end()
+    }
+  })
+  req.on('close', cleanUpStream)
+  req.on('aborted', cleanUpStream)
+  res.on('close', cleanUpStream)
+  res.on('finish', cleanUpStream)
+  fileStream.on('close', () => activeMediaStreams.delete(streamEntry))
+  fileStream.pipe(res)
 }
 
 export function registerPanPreview(url: string, headers: Record<string, string>, filename: string): string {
@@ -177,25 +221,8 @@ const mediaServer = http.createServer(async (req, res) => {
 
       const stat = await fs.promises.stat(filePath)
       const rangeHeader = req.headers['range']
-
-      let contentType = 'application/octet-stream'
-      const ext = filePath.split('.').pop()?.toLowerCase()
-      if (ext === 'mp4' || ext === 'm4v') contentType = 'video/mp4'
-      else if (ext === 'm3u8') contentType = 'application/x-mpegURL'
-      else if (ext === 'ts') contentType = 'video/MP2T'
-      else if (ext === 'mp3') contentType = 'audio/mpeg'
-      else if (ext === 'webm') contentType = 'video/webm'
-      else if (ext === 'mkv') contentType = 'video/x-matroska'
-      else if (ext === 'flv' || ext === 'f4v') contentType = 'video/x-flv'
-      else if (ext === 'mov' || ext === 'qt') contentType = 'video/quicktime'
-      else if (ext === 'avi') contentType = 'video/x-msvideo'
-      else if (ext === 'wmv') contentType = 'video/x-ms-wmv'
-      else if (ext === '3gp') contentType = 'video/3gpp'
-      else if (ext === 'ogg' || ext === 'ogv') contentType = 'video/ogg'
-      else if (ext === 'png') contentType = 'image/png'
-      else if (ext === 'jpg' || ext === 'jpeg') contentType = 'image/jpeg'
-      else if (ext === 'webp') contentType = 'image/webp'
-      else if (ext === 'gif') contentType = 'image/gif'
+      const contentType = inferMediaContentType(filePath)
+      const isHeadRequest = req.method === 'HEAD'
 
       const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`
       const lastModified = stat.mtime.toUTCString()
@@ -208,7 +235,8 @@ const mediaServer = http.createServer(async (req, res) => {
       }
       res.setHeader('Content-Type', contentType)
       res.setHeader('Accept-Ranges', 'bytes')
-      res.setHeader('Cache-Control', 'no-cache, private')
+      // 禁用本地媒体流磁盘缓存，规避 Chromium HttpCache 单写入锁在高频 seek 下的阻塞
+      res.setHeader('Cache-Control', 'no-store')
       res.setHeader('ETag', etag)
       res.setHeader('Last-Modified', lastModified)
       res.setHeader('Connection', 'keep-alive')
@@ -235,7 +263,7 @@ const mediaServer = http.createServer(async (req, res) => {
           start = Math.max(0, stat.size - end)
           end = stat.size - 1
         } else if (isNaN(end)) {
-          end = stat.size - 1
+          end = Math.min(start + MAX_OPEN_RANGE_BYTES - 1, stat.size - 1)
         }
 
         if (start >= stat.size || start < 0 || end < start) {
@@ -254,52 +282,22 @@ const mediaServer = http.createServer(async (req, res) => {
           'Content-Type': contentType,
           'Accept-Ranges': 'bytes'
         })
-        const fileStream = fs.createReadStream(filePath, { start, end })
-        const streamEntry: ActiveMediaStream = { filePath, fileStream, res }
-        activeMediaStreams.add(streamEntry)
-        const cleanUpStream = () => {
-          activeMediaStreams.delete(streamEntry)
-          try { fileStream.destroy() } catch {}
+        if (isHeadRequest) {
+          return res.end()
         }
-
-        fileStream.on('error', (err) => {
-          logger.warn('Protocol', `Local media stream pipe error: ${err.message}`)
-          cleanUpStream()
-          if (!res.headersSent) {
-            res.writeHead(500)
-          }
-          res.end()
-        })
-        req.on('close', cleanUpStream)
-        res.on('finish', cleanUpStream)
-        fileStream.on('close', () => activeMediaStreams.delete(streamEntry))
-        fileStream.pipe(res)
+        const fileStream = fs.createReadStream(filePath, { start, end })
+        pipeLocalFileStream(filePath, fileStream, req, res, 'Local media stream pipe error')
       } else {
         res.writeHead(200, {
           'Content-Length': stat.size,
           'Content-Type': contentType,
           'Accept-Ranges': 'bytes'
         })
-        const fileStream = fs.createReadStream(filePath)
-        const streamEntry: ActiveMediaStream = { filePath, fileStream, res }
-        activeMediaStreams.add(streamEntry)
-        const cleanUpStream = () => {
-          activeMediaStreams.delete(streamEntry)
-          try { fileStream.destroy() } catch {}
+        if (isHeadRequest) {
+          return res.end()
         }
-
-        fileStream.on('error', (err) => {
-          logger.warn('Protocol', `Local media full stream error: ${err.message}`)
-          cleanUpStream()
-          if (!res.headersSent) {
-            res.writeHead(500)
-          }
-          res.end()
-        })
-        req.on('close', cleanUpStream)
-        res.on('finish', cleanUpStream)
-        fileStream.on('close', () => activeMediaStreams.delete(streamEntry))
-        fileStream.pipe(res)
+        const fileStream = fs.createReadStream(filePath)
+        pipeLocalFileStream(filePath, fileStream, req, res, 'Local media full stream error')
       }
     } else if (urlObj.pathname === '/pan-stream') {
       const reqToken = urlObj.searchParams.get('token')
@@ -324,9 +322,11 @@ const mediaServer = http.createServer(async (req, res) => {
       }
 
       const abortCtrl = new AbortController()
-      req.on('close', () => {
+      const abortUpstream = () => {
         try { abortCtrl.abort() } catch {}
-      })
+      }
+      req.on('close', abortUpstream)
+      res.on('close', abortUpstream)
 
       const upstream = await fetchWithRedirectGuard(entry.url, {
         method: req.method === 'HEAD' ? 'HEAD' : 'GET',
@@ -399,5 +399,41 @@ export function startMediaStreamServer(): void {
   mediaServer.listen(0, '127.0.0.1', () => {
     streamServerPort = (mediaServer.address() as any).port
     logger.info('System', `Local media server listening on port ${streamServerPort}`)
+  })
+}
+
+export function ensureMediaStreamServer(): Promise<number> {
+  if (mediaServerStarted && streamServerPort > 0) {
+    return Promise.resolve(streamServerPort)
+  }
+  return new Promise((resolve, reject) => {
+    const onListening = () => {
+      mediaServer.off('error', onError)
+      streamServerPort = (mediaServer.address() as any).port
+      resolve(streamServerPort)
+    }
+    const onError = (err: Error) => {
+      mediaServer.off('listening', onListening)
+      reject(err)
+    }
+    mediaServer.once('listening', onListening)
+    mediaServer.once('error', onError)
+    startMediaStreamServer()
+  })
+}
+
+export function stopMediaStreamServer(): Promise<void> {
+  if (!mediaServerStarted) return Promise.resolve()
+  return new Promise((resolve) => {
+    for (const item of Array.from(activeMediaStreams)) {
+      try { item.fileStream.destroy() } catch {}
+      try { item.res.destroy() } catch {}
+      activeMediaStreams.delete(item)
+    }
+    mediaServer.close(() => {
+      mediaServerStarted = false
+      streamServerPort = 0
+      resolve()
+    })
   })
 }

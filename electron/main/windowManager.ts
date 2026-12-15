@@ -28,6 +28,10 @@ export function getMainWindow(): BrowserWindow | null {
   return mainWindow
 }
 
+export function getSplashWindow(): BrowserWindow | null {
+  return splashWindow
+}
+
 export function getIsFirstScreenReady(): boolean {
   return isFirstScreenReady
 }

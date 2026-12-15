@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import fs from 'fs'
 import path from 'path'
+import { acquireSingleInstanceLock } from './singleInstance'
 
 // 启动渲染与图形硬件加速配置
 app.commandLine.appendSwitch('disable-http-cache', 'false')
@@ -34,3 +35,6 @@ app.setPath('sessionData', path.join(localDataPath, 'session'))
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.velora.app')
 }
+
+// 必须在固定 userData 路径后、加载日志/存储/服务前立即申请单实例锁
+export const hasSingleInstanceLock = acquireSingleInstanceLock(app)

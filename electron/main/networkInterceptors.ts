@@ -147,6 +147,10 @@ export function setupNetworkInterceptors(targetSession: Electron.Session = sessi
       }
 
       const url = details.url
+      // 本地回环请求（含媒体流 /stream 与开发服务）直接放行，避免高频 seek 触发广告正则与资源嗅探
+      if (isLocalUrl(url)) {
+        return callback({})
+      }
 
       // AdBlock Interceptor
       if (isAdUrl(url)) {
@@ -194,7 +198,7 @@ export function setupNetworkInterceptors(targetSession: Electron.Session = sessi
   targetSession.webRequest.onHeadersReceived(
     { urls: ['*://*/*'] },
     (details, callback) => {
-      if (!details.webContentsId || details.webContentsId <= 0) {
+      if (!details.webContentsId || details.webContentsId <= 0 || isLocalUrl(details.url)) {
         return callback({})
       }
 
@@ -309,7 +313,7 @@ export function setupNetworkInterceptors(targetSession: Electron.Session = sessi
   targetSession.webRequest.onBeforeSendHeaders(
     { urls: ['*://*/*'] },
     (details, callback) => {
-      if (details.resourceType === 'mainFrame') {
+      if (details.resourceType === 'mainFrame' || isLocalUrl(details.url)) {
         return callback({ requestHeaders: details.requestHeaders })
       }
 

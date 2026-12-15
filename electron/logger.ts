@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { app } from 'electron'
+import { isSecondaryInstanceProcess } from './main/singleInstance'
 
 export type LogLevel = 'info' | 'warn' | 'error' | 'perf'
 
@@ -22,6 +23,11 @@ class Logger {
     }
     this.logPath = path.join(baseDir, 'app.log')
     this.isDev = !app?.isPackaged
+
+    // 次实例即将退出，禁止清空正在运行的主实例日志文件
+    if (isSecondaryInstanceProcess()) {
+      return
+    }
 
     // 每次程序启动时清空旧日志并重新记录，若安装目录只读则回退至 userData
     try {
@@ -150,6 +156,9 @@ class Logger {
         process.stderr.write(logLine)
       } else {
         process.stdout.write(logLine)
+      }
+      if (isSecondaryInstanceProcess()) {
+        return
       }
       this.buffer.push(logLine)
       this.scheduleFlush()
